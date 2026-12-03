@@ -64,6 +64,9 @@ pub fn init_planner(project_path: String) -> Result<(), String> {
     write_if_missing(&dir.join("proyecto.json"), &pretty(&project_json)?)?;
     write_if_missing(&dir.join("hitos.json"), "[]\n")?;
     write_if_missing(&dir.join("conversaciones.json"), "[]\n")?;
+    // Para que Claude sepa usar `.planner/` desde el primer momento. Si falla (por ejemplo,
+    // un CLAUDE.md que no se puede leer), el proyecto queda inicializado igual.
+    let _ = crate::claude_md::configure_claude_md(project_path);
     Ok(())
 }
 

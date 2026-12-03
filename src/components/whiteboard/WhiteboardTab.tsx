@@ -4,6 +4,7 @@ import { getProjectInfo } from "../../lib/projects";
 import { useTerminals } from "../../lib/terminals";
 import { button, buttonDanger, buttonPrimary, input } from "../../lib/ui";
 import BoardPanel from "./BoardPanel";
+import PlannerInit from "../PlannerInit";
 
 /** Pestaña Pizarrón: lista de pizarrones a la izquierda y lienzo de Excalidraw a la derecha. */
 export default function WhiteboardTab({ projectPath }: { projectPath: string }) {
@@ -73,8 +74,8 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
   if (initialized === null) return <div className="p-5 text-sm text-stone-500">{error ?? "Cargando…"}</div>;
   if (!initialized) {
     return (
-      <div className="p-5 text-sm text-stone-500">
-        Este proyecto no tiene <code>.planner/</code>. Inicialízalo desde la pestaña Tareas.
+      <div className="flex h-full items-center justify-center p-6">
+        <PlannerInit projectPath={projectPath} onDone={reload} />
       </div>
     );
   }

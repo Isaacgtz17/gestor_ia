@@ -7,21 +7,22 @@ son archivos de texto dentro de cada proyecto.
 
 ## Qué hace
 
-- **Escritorio de paneles**: terminales (PowerShell), sesiones de Claude Code, notas, diagramas y
-  pizarrones en un mosaico que se divide con clic derecho.
-- **Tareas**: Kanban, dependencias, hitos y timeline tipo Gantt.
-- **Claude Code**: lista de sesiones del proyecto, favoritas, notas, vínculo con tareas, "Trabajar con
-  Claude" desde una tarea y "Enviar a Claude" desde el pizarrón.
+- **Un escritorio por proyecto**: terminales (PowerShell), agentes de Claude Code, notas y
+  pizarrones en un mosaico que se divide con clic derecho. La barra lateral lista lo abierto en
+  cada proyecto y el estado de cada agente (trabajando, espera tu respuesta, terminó).
+- **Tareas**: Kanban, dependencias, hitos y plan tipo Gantt.
+- **Sesiones**: las de Claude Code del proyecto, con nombre propio, favoritas, notas y vínculo con
+  tareas; "Trabajar con Claude" desde una tarea y "Enviar a Claude" desde el pizarrón.
 - **Tiempo automático**: se calcula con las horas de los mensajes de cada sesión; cronómetro manual opcional.
 - **Reportes** diarios y semanales (plantilla sin IA, o resumen opcional con `claude -p`).
-- **Mi semana**, **Panel de progreso**, búsqueda global (**Ctrl+K**), captura rápida
+- **Mi semana** (con el avance de cada proyecto), búsqueda global (**Ctrl+K**), captura rápida
   (**Ctrl+Alt+N**, configurable) e ícono en la bandeja.
 
 ## Dónde viven los datos
 
 | Qué | Dónde |
 | --- | --- |
-| Datos de un proyecto | `<proyecto>\.planner\` (tareas, notas, diagramas, pizarrón, ideas, tiempo, reportes) |
+| Datos de un proyecto | `<proyecto>\.planner\` (tareas, notas, pizarrón, tiempo, reportes) |
 | Configuración global | `%APPDATA%\planner\config.json` |
 | Reportes globales | `%APPDATA%\planner\reportes\` |
 | Cronómetro en marcha | `%APPDATA%\planner\timer.json` |
@@ -85,5 +86,7 @@ SmartScreen puede pedir confirmación al ejecutarlo.
   ícono de la bandeja → *Salir*.
 - **Consumo de tokens**: lo único que usa IA es el resumen de reportes, y es opcional (Ajustes).
   Por defecto solo se usa al pulsar "Redactar con IA".
-- **Avisos de "Claude espera respuesta"**: opcionales, por proyecto (pestaña Claude → Integración).
-  Instalan hooks en `.claude\settings.local.json`; se quitan con el mismo botón.
+- **Estado de los agentes**: los que se abren desde la app avisan solos cuando trabajan, terminan
+  o te necesitan (con notificación de Windows). No se instala nada en el proyecto.
+- **Abrir un agente**: desde la app (✳ en la barra lateral o "+ Agregar"). Un `claude` escrito a
+  mano dentro de una terminal funciona, pero la app no lo sigue como agente.

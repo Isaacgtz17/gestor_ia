@@ -73,6 +73,10 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   vista previa. Las carpetas `ideas/` y `diagramas/` de proyectos antiguos se siguen leyendo y
   se muestran mezcladas con las notas (`NOTE_FOLDERS`); nada nuevo se crea ahí. "Enviar a
   Claude" desde el pizarrón guarda una nota. Excalidraw trae su propio Mermaid: no es nuestro.
+- **Inicializar un proyecto** (`init_planner`) también pone la sección de Planner en su
+  `CLAUDE.md`. El botón está en `PlannerInit.tsx` y se usa en todas las vistas que lo necesitan.
+- **Sin botones "Actualizar"**: las listas se refrescan con `planner-changed`, `claude-state` y
+  al volver a la ventana.
 - **Paneles**: todos son hijos directos de un contenedor y se colocan con posiciones absolutas
   calculadas del árbol (`computeLayout`). No anidar componentes por panel: reubicar un panel en
   el árbol de React reiniciaría su terminal.

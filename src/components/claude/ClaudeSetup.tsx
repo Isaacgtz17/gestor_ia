@@ -42,9 +42,11 @@ export default function ClaudeSetup({ projectPath }: { projectPath: string }) {
     }
   }
 
+  // Lo normal es que no haya nada que hacer: CLAUDE.md se configura al inicializar el proyecto.
+  if (hasSection && !hasHooks && !message && !error) return null;
+
   return (
     <div className="flex flex-wrap items-center gap-2 border border-stone-300 px-2 py-1.5 text-xs dark:border-stone-700">
-      <span className="text-[11px] uppercase tracking-wider text-stone-500">Integración</span>
       <button
         className={button}
         title="Agrega al CLAUDE.md del proyecto una sección (entre marcadores planner:start y planner:end) que explica a Claude el formato de .planner y cómo crear, actualizar y completar tareas. No borra nada de lo que ya tengas."
@@ -55,7 +57,7 @@ export default function ClaudeSetup({ projectPath }: { projectPath: string }) {
           )
         }
       >
-        {hasSection ? "CLAUDE.md ✓ actualizar" : "Configurar CLAUDE.md"}
+        {hasSection ? "CLAUDE.md ✓" : "Enseñar Planner a Claude (CLAUDE.md)"}
       </button>
       {/* Los agentes abiertos desde la app ya avisan su estado solos. El botón solo queda
           para quitar una instalación antigua hecha en el proyecto. */}

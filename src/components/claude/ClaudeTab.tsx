@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   emptyMeta,
@@ -11,6 +12,7 @@ import { compareTasks, saveTask } from "../../lib/tasks";
 import { useTerminals } from "../../lib/terminals";
 import { button, buttonPrimary, input, label } from "../../lib/ui";
 import { useProjectData } from "../../lib/useProjectData";
+import PlannerInit from "../PlannerInit";
 import ClaudeSetup from "./ClaudeSetup";
 
 interface Props {
@@ -34,7 +36,7 @@ function formatDate(iso: string | null): string {
   return date.toLocaleString("es", { dateStyle: "short", timeStyle: "short" });
 }
 
-/** Pestaña Claude: sesiones del proyecto, con nombre, favorita, notas y tareas vinculadas. */
+/** Pestaña Sesiones: sesiones de Claude Code del proyecto, con nombre, favorita, notas y tareas vinculadas. */
 export default function ClaudeTab({ projectPath, projectName }: Props) {
   const { initialized, tasks, reload: reloadTasks } = useProjectData(projectPath);
   const { openTerminal, terminals, renameTerminal } = useTerminals();
@@ -62,6 +64,23 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
 
   useEffect(() => {
     reload();
+  }, [reload]);
+
+  // La lista se refresca sola: cuando un agente avisa de su estado, cuando cambia algo en
+  // `.planner/` y al volver a la ventana.
+  useEffect(() => {
+    let timer: number | undefined;
+    const soon = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(reload, 400);
+    };
+    const stops = [listen("claude-state", soon), listen("planner-changed", soon)];
+    window.addEventListener("focus", soon);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", soon);
+      stops.forEach((stop) => stop.then((off) => off()));
+    };
   }, [reload]);
 
   const rows = useMemo<Row[]>(() => {
@@ -181,33 +200,19 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
           <button className={buttonPrimary} onClick={newSession}>
             + Nueva sesión
           </button>
-          <button
-            className={button}
-            onClick={() => openTerminal({ kind: "shell", title: `PS ${projectName}`, projectPath })}
-          >
-            + Terminal
-          </button>
           <input
             className={`${input} !w-64`}
             placeholder="Buscar sesiones…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <button className={button} onClick={reload}>
-            Actualizar
-          </button>
           <span className="ml-auto text-xs text-stone-500">{rows.length} sesiones</span>
         </div>
 
         <ClaudeSetup projectPath={projectPath} />
 
         {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-        {initialized === false && (
-          <p className="text-xs text-stone-500">
-            Proyecto sin <code>.planner/</code>: puedes abrir sesiones, pero para guardar nombre, favoritas y notas
-            inicialízalo desde la pestaña Tareas.
-          </p>
-        )}
+        {initialized === false && <PlannerInit projectPath={projectPath} onDone={reloadTasks} />}
 
         <div className="min-h-0 flex-1 overflow-y-auto border border-stone-300 dark:border-stone-700">
           {loading && <p className="p-3 text-xs text-stone-500">Leyendo sesiones…</p>}

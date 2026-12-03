@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
-import { initPlanner, watchProject } from "../../lib/projects";
 import { useTerminals, type Placement, type TerminalKind, type TerminalTab } from "../../lib/terminals";
 import { useProjectData } from "../../lib/useProjectData";
 import DocEditor from "../docs/DocEditor";
+import PlannerInit from "../PlannerInit";
 import BoardPanel from "../whiteboard/BoardPanel";
 import { DOC_KINDS, kindOf, NewDocDialog, OpenDocDialog } from "./PaneDialogs";
 import TerminalView from "./TerminalView";
@@ -49,40 +49,11 @@ function paneIcon(pane: TerminalTab): string {
 
 const percent = (fraction: number) => `${fraction * 100}%`;
 
-/**
- * Aviso del escritorio vacío: si el proyecto no tiene `.planner/`, ofrece crearlo ahí mismo
- * (sin él no hay tareas, notas, diagramas ni pizarrones).
- */
+/** En el escritorio vacío: si el proyecto no tiene `.planner/`, ofrece crearlo ahí mismo. */
 function PlannerInitNotice({ projectPath }: { projectPath: string }) {
-  const { initialized, error, setError, reload } = useProjectData(projectPath);
+  const { initialized, reload } = useProjectData(projectPath);
   if (initialized !== false) return null;
-
-  async function handleInit() {
-    try {
-      await initPlanner(projectPath);
-      // El observador solo se puede crear cuando la carpeta ya existe.
-      await watchProject(projectPath);
-      await reload();
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  return (
-    <div className="flex max-w-lg flex-col items-center gap-2 border border-orange-700 px-4 py-3">
-      <p className="text-xs text-stone-300">
-        Este proyecto todavía no tiene carpeta <code>.planner/</code>. Sin ella no se pueden guardar tareas,
-        notas ni pizarrones.
-      </p>
-      <button
-        className="bg-orange-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-600"
-        onClick={handleInit}
-      >
-        Inicializar .planner
-      </button>
-      {error && <p className="text-xs text-red-400">{error}</p>}
-    </div>
-  );
+  return <PlannerInit projectPath={projectPath} onDone={reload} />;
 }
 
 interface Props {

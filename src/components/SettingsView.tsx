@@ -25,23 +25,23 @@ const AI_MODES: { id: AiMode; title: string; detail: string }[] = [
   {
     id: "off",
     title: "Nunca",
-    detail: "Los reportes salen solo con plantilla. Cero tokens. Se oculta el botón de IA.",
+    detail: "Solo plantilla. Cero tokens.",
   },
   {
     id: "manual",
     title: "Solo cuando yo lo pida",
-    detail: 'Plantilla por defecto. La IA se usa únicamente al pulsar "Redactar con IA" en un reporte.',
+    detail: 'Al pulsar "Redactar con IA" en un reporte.',
   },
   {
     id: "auto",
     title: "Automático en cada reporte",
-    detail: "Cada reporte diario y semanal se redacta con IA al generarse. Una llamada por reporte.",
+    detail: "Una llamada por reporte.",
   },
 ];
 
 const AI_MODELS: { id: string; label: string }[] = [
-  { id: "haiku", label: "Haiku — el más barato y rápido (recomendado)" },
-  { id: "sonnet", label: "Sonnet — mejor redacción, cuesta más" },
+  { id: "haiku", label: "Haiku — barato y rápido" },
+  { id: "sonnet", label: "Sonnet — mejor redacción" },
   { id: "opus", label: "Opus — el más caro" },
 ];
 
@@ -109,10 +109,7 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
 
       <section className={panel}>
         <h2 className={sectionTitle}>Pestañas del proyecto</h2>
-        <p className="mb-2 max-w-3xl text-xs text-stone-500">
-          Elige cuáles aparecen en la barra de arriba. Para cambiar el orden, arrástralas en la misma barra.
-          Ocultar una pestaña no borra nada: solo deja de verse.
-        </p>
+        <p className="mb-2 text-xs text-stone-500">Cuáles se ven. El orden se cambia arrastrándolas en la barra.</p>
         <div className="flex flex-wrap gap-2">
           {orderedTabs(config).map((tab) => {
             const shown = !isTabHidden(config, tab.id);
@@ -143,10 +140,7 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
           />
           <span>
             <span className="block text-sm">Cerrar la app</span>
-            <span className="block text-xs text-stone-500">
-              Como cualquier programa. Se cierran también las terminales abiertas; las sesiones de Claude se
-              pueden reanudar después desde la pestaña Claude.
-            </span>
+            <span className="block text-xs text-stone-500">También se cierran las terminales.</span>
           </span>
         </label>
         <label className={option}>
@@ -160,9 +154,7 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
           <span>
             <span className="block text-sm">Esconderla en la bandeja y dejarla corriendo</span>
             <span className="block text-xs text-stone-500">
-              Terminales, cronómetro y reportes automáticos siguen funcionando. Para volver a verla: clic en el
-              ícono con la P junto al reloj de Windows (puede estar tras la flechita ^), o abre Planner otra vez.
-              Para cerrarla del todo: clic derecho en ese ícono → Salir.
+              Todo sigue corriendo. Se vuelve con el ícono P junto al reloj; clic derecho ahí para salir.
             </span>
           </span>
         </label>
@@ -170,15 +162,10 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
 
       <section className={panel}>
         <h2 className={sectionTitle}>Captura rápida</h2>
-        <p className="mb-3 max-w-3xl text-xs text-stone-500">
-          Ventanita para anotar una tarea o una idea desde cualquier programa, sin abrir Planner. Se abre con
-          el atajo de teclado o con el botón "Captura rápida" de la barra lateral. Un atajo solo puede tener un
-          dueño en Windows: si otro programa ya lo usa (por ejemplo, la app de Claude usa Ctrl+Alt+Espacio),
-          hay que elegir otro.
-        </p>
+        <p className="mb-3 text-xs text-stone-500">Anotar una tarea o nota desde cualquier programa.</p>
         <div className="flex max-w-xl items-end gap-2">
           <div className="flex-1">
-            <label className={label}>Atajo (ejemplos: Ctrl+Alt+N, Ctrl+Shift+J, Alt+F9)</label>
+            <label className={label} title="Ejemplos: Ctrl+Alt+N, Ctrl+Shift+J, Alt+F9. Si otro programa ya lo usa, Windows lo rechaza.">Atajo</label>
             <input
               className={input}
               value={shortcutDraft}
@@ -205,7 +192,7 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
       </section>
 
       <section className={panel}>
-        <h2 className={sectionTitle}>Reportes automáticos</h2>
+        <h2 className={sectionTitle}>Reportes</h2>
         <label className={option}>
           <input
             type="checkbox"
@@ -214,11 +201,8 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
             onChange={(e) => setReports({ enabled: e.target.checked })}
           />
           <span>
-            <span className="block text-sm">Generar reportes automáticamente</span>
-            <span className="block text-xs text-stone-500">
-              Diario a la hora indicada y semanal el día elegido. Si la PC estaba apagada, se generan al abrir la
-              app. Apagado, solo se generan con el botón "Generar".
-            </span>
+            <span className="block text-sm">Generarlos solos</span>
+            <span className="block text-xs text-stone-500">Diario y semanal. Apagado: solo con el botón.</span>
           </span>
         </label>
 
@@ -249,7 +233,7 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
             </select>
           </div>
           <div className="col-span-2">
-            <label className={label}>Días laborales (el reporte diario solo se genera estos días)</label>
+            <label className={label}>Días con reporte diario</label>
             <div className="flex flex-wrap gap-1.5">
               {WEEK_DAYS.map((d) => {
                 const active = reports.workDays.includes(d.id);
@@ -271,18 +255,13 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
             </div>
           </div>
         </div>
-      </section>
 
-      <section className={panel}>
-        <h2 className={sectionTitle}>Resumen redactado con IA (consumo de tokens)</h2>
-        <p className="mb-3 max-w-3xl text-xs text-stone-500">
-          Un reporte nunca necesita IA: sin ella sale con plantilla y los mismos datos. La IA solo agrega arriba
-          un resumen en prosa (qué se hizo, avances, bloqueos, siguiente paso). Cuando se usa, la app llama a{" "}
-          <code>claude -p</code> en modo mínimo —sin tus plugins, hooks, MCP ni herramientas— así que gasta del
-          orden de 1 000 a 4 000 tokens por reporte, no las decenas de miles de una sesión normal. Se descuenta
-          de tu plan de Claude Code.
+        <p
+          className={`${label} mt-4`}
+          title="Sin IA el reporte sale con plantilla y los mismos datos. Con IA se agrega un resumen en prosa: de 1 000 a 4 000 tokens por reporte, de tu plan de Claude Code."
+        >
+          Resumen con IA
         </p>
-
         {AI_MODES.map((mode) => (
           <label key={mode.id} className={option}>
             <input
@@ -300,7 +279,7 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
         ))}
 
         <div className={`mt-3 max-w-xl ${reports.aiMode === "off" ? "opacity-40" : ""}`}>
-          <label className={label}>Modelo para el resumen</label>
+          <label className={label}>Modelo</label>
           <select
             className={input}
             disabled={reports.aiMode === "off"}
@@ -319,17 +298,6 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
           </select>
         </div>
       </section>
-
-      <section className={panel}>
-        <h2 className={sectionTitle}>Medición de tiempo</h2>
-        <p className="max-w-3xl text-xs text-stone-500">
-          El tiempo con Claude Code se calcula solo, leyendo las horas de los mensajes de cada sesión. No usa IA
-          ni gasta tokens: es una lectura de archivos que ya están en tu disco. El cronómetro manual es opcional,
-          para trabajo fuera de Claude.
-        </p>
-      </section>
-
-      <p className="text-[11px] text-stone-500">Los cambios se guardan solos en %APPDATA%\planner\config.json.</p>
     </div>
   );
 }

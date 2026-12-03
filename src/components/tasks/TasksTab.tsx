@@ -3,7 +3,6 @@ import { startTaskSession } from "../../lib/claude";
 import { useTerminals } from "../../lib/terminals";
 import { startTimer, stopTimer, useActiveTimer } from "../../lib/time";
 import { saveMilestones, type Milestone } from "../../lib/milestones";
-import { initPlanner, watchProject } from "../../lib/projects";
 import {
   deleteTask,
   emptyTask,
@@ -15,6 +14,7 @@ import {
 import { button, buttonPrimary, input } from "../../lib/ui";
 import { useProjectData } from "../../lib/useProjectData";
 import MilestonesDialog from "../MilestonesDialog";
+import PlannerInit from "../PlannerInit";
 import KanbanBoard from "./KanbanBoard";
 import TaskDialog from "./TaskDialog";
 
@@ -39,17 +39,6 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
       (priorityFilter === "" || t.prioridad === priorityFilter) &&
       (tagFilter.length === 0 || tagFilter.some((tag) => t.etiquetas.includes(tag))),
   );
-
-  async function handleInit() {
-    try {
-      await initPlanner(projectPath);
-      // El observador solo se puede crear cuando la carpeta ya existe.
-      await watchProject(projectPath);
-      await reload();
-    } catch (e) {
-      setError(String(e));
-    }
-  }
 
   async function handleSave(task: Task) {
     await saveTask(projectPath, task);
@@ -90,17 +79,8 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
 
   if (!initialized) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-sm text-stone-700 dark:text-stone-300">
-          Este proyecto todavía no tiene carpeta <code>.planner/</code>.
-        </p>
-        <p className="max-w-md text-xs text-stone-500">
-          Se creará dentro de {projectPath} con las carpetas de tareas, notas, pizarrones y reportes.
-        </p>
-        <button className={buttonPrimary} onClick={handleInit}>
-          Inicializar .planner
-        </button>
-        {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+      <div className="flex h-full items-center justify-center p-6">
+        <PlannerInit projectPath={projectPath} onDone={reload} />
       </div>
     );
   }

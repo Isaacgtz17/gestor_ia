@@ -76,6 +76,12 @@ export default function WeekView({ projects, onOpenProject }: Props) {
     reload();
   }, [reload, timer?.inicio]);
 
+  // Y al volver a la ventana, por si Claude o tú cambiaron tareas mientras tanto.
+  useEffect(() => {
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [reload]);
+
   if (error) return <div className="p-5 text-sm text-red-600 dark:text-red-400">{error}</div>;
   if (!snapshots) return <div className="p-5 text-sm text-stone-500">Cargando…</div>;
 
@@ -170,9 +176,6 @@ export default function WeekView({ projects, onOpenProject }: Props) {
           Con Claude: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(weekAutoMinutes)}</b>
           {weekMinutes > 0 && <> · manual: {formatMinutes(weekMinutes)}</>}
         </span>
-        <button className={button} onClick={reload}>
-          Actualizar
-        </button>
       </div>
 
       {(progress.length > 0 || milestones.length > 0) && (
