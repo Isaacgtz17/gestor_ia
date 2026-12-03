@@ -1,0 +1,106 @@
+import { useState } from "react";
+import type { ProjectEntry, Theme } from "../lib/config";
+import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
+
+interface Props {
+  projects: ProjectEntry[];
+  active: ActiveView;
+  theme: Theme;
+  onSelect: (view: ActiveView) => void;
+  onToggleTheme: () => void;
+  onAddFolder: () => void;
+  onSetHidden: (path: string, hidden: boolean) => void;
+}
+
+const itemBase = "min-w-0 flex-1 truncate px-3 py-1 text-left text-[13px]";
+const itemIdle = "text-stone-700 hover:bg-stone-300 dark:text-stone-300 dark:hover:bg-stone-800";
+const itemActive = "bg-orange-700 text-white";
+const sectionTitle = "px-3 pb-1 text-[11px] uppercase tracking-widest text-stone-500";
+
+export default function Sidebar({
+  projects,
+  active,
+  theme,
+  onSelect,
+  onToggleTheme,
+  onAddFolder,
+  onSetHidden,
+}: Props) {
+  const [showHidden, setShowHidden] = useState(false);
+  const hiddenCount = projects.filter((p) => p.hidden).length;
+  const listed = projects
+    .filter((p) => showHidden || !p.hidden)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <aside className="flex w-60 shrink-0 flex-col border-r border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-900">
+      <div className="border-b border-stone-300 px-3 py-2 text-sm font-bold tracking-widest text-orange-800 dark:border-stone-700 dark:text-orange-500">
+        [ PLANNER ]
+      </div>
+
+      <nav className="flex-1 space-y-4 overflow-y-auto py-2">
+        <section>
+          {GLOBAL_VIEWS.map((view) => {
+            const isActive = active.kind === "global" && active.id === view.id;
+            return (
+              <div key={view.id} className="flex">
+                <button
+                  className={`${itemBase} ${isActive ? itemActive : itemIdle}`}
+                  onClick={() => onSelect({ kind: "global", id: view.id })}
+                >
+                  {view.label}
+                </button>
+              </div>
+            );
+          })}
+        </section>
+
+        <section>
+          <h2 className={sectionTitle}>Proyectos</h2>
+          {listed.length === 0 && <p className="px-3 text-xs text-stone-500">Sin proyectos.</p>}
+          {listed.map((project) => {
+            const isActive = active.kind === "project" && active.path === project.path;
+            return (
+              <div key={project.path} className={`group flex ${project.hidden ? "opacity-50" : ""}`}>
+                <button
+                  title={project.path}
+                  className={`${itemBase} ${isActive ? itemActive : itemIdle}`}
+                  onClick={() => onSelect({ kind: "project", path: project.path })}
+                >
+                  {project.name}
+                </button>
+                <button
+                  title={project.hidden ? "Mostrar proyecto" : "Ocultar proyecto"}
+                  className="hidden w-7 shrink-0 text-stone-500 hover:bg-stone-300 hover:text-stone-900 group-hover:block dark:hover:bg-stone-800 dark:hover:text-stone-100"
+                  onClick={() => onSetHidden(project.path, !project.hidden)}
+                >
+                  {project.hidden ? "+" : "×"}
+                </button>
+              </div>
+            );
+          })}
+        </section>
+      </nav>
+
+      <div className="border-t border-stone-300 py-1 dark:border-stone-700">
+        <div className="flex">
+          <button className={`${itemBase} ${itemIdle}`} onClick={onAddFolder}>
+            + Agregar carpeta
+          </button>
+        </div>
+        {hiddenCount > 0 && (
+          <div className="flex">
+            <button className={`${itemBase} ${itemIdle}`} onClick={() => setShowHidden((v) => !v)}>
+              {showHidden ? "Esconder ocultos" : `Ver ocultos (${hiddenCount})`}
+            </button>
+          </div>
+        )}
+        <div className="flex">
+          <button className={`${itemBase} ${itemIdle}`} onClick={onToggleTheme}>
+            {theme === "dark" ? "Tema: oscuro" : "Tema: claro"}
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

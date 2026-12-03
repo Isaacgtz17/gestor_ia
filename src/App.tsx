@@ -1,0 +1,122 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { useEffect, useState } from "react";
+import Placeholder from "./components/Placeholder";
+import ProjectTabs from "./components/ProjectTabs";
+import Sidebar from "./components/Sidebar";
+import { loadConfig, saveConfig, type AppConfig } from "./lib/config";
+import {
+  addManualProject,
+  detectClaudeProjects,
+  mergeDetected,
+  setProjectHidden,
+  watchProject,
+} from "./lib/projects";
+import { applyTheme } from "./lib/theme";
+import { GLOBAL_VIEWS, type ActiveView } from "./lib/views";
+
+export default function App() {
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState<ActiveView>({ kind: "global", id: "week" });
+
+  // Carga inicial: configuración global + proyectos nuevos detectados en ~/.claude/projects.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        let loaded = await loadConfig();
+        const detected = await detectClaudeProjects().catch(() => []);
+        const merged = mergeDetected(loaded, detected);
+        if (cancelled) return;
+        if (merged) {
+          loaded = merged;
+          await saveConfig(merged);
+        }
+        applyTheme(loaded.theme);
+        setConfig(loaded);
+      } catch (e) {
+        if (!cancelled) setError(String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // El backend observa `.planner/` solo del proyecto que se está viendo.
+  const activePath = active.kind === "project" ? active.path : null;
+  useEffect(() => {
+    watchProject(activePath).catch((e) => setError(String(e)));
+  }, [activePath]);
+
+  /** Actualiza la configuración en memoria y la persiste en disco. */
+  function updateConfig(next: AppConfig) {
+    setConfig(next);
+    saveConfig(next).catch((e) => setError(String(e)));
+  }
+
+  function toggleTheme() {
+    if (!config) return;
+    const theme = config.theme === "dark" ? "light" : "dark";
+    applyTheme(theme);
+    updateConfig({ ...config, theme });
+  }
+
+  async function addFolder() {
+    if (!config) return;
+    const selected = await open({ directory: true, title: "Elegir carpeta del proyecto" });
+    if (typeof selected !== "string") return;
+    updateConfig(addManualProject(config, selected));
+    setActive({ kind: "project", path: selected });
+  }
+
+  function setHidden(path: string, hidden: boolean) {
+    if (!config) return;
+    updateConfig(setProjectHidden(config, path, hidden));
+    // Si se oculta el proyecto que se está viendo, volver a una vista global.
+    if (hidden && activePath === path) setActive({ kind: "global", id: "week" });
+  }
+
+  if (!config) {
+    return (
+      <div className="flex h-full items-center justify-center bg-stone-50 p-6 text-sm text-stone-600 dark:bg-stone-950 dark:text-stone-400">
+        {error ? `No se pudo cargar la configuración: ${error}` : "Cargando…"}
+      </div>
+    );
+  }
+
+  const activeProject = activePath ? config.projects.find((p) => p.path === activePath) : undefined;
+  const activeGlobal =
+    active.kind === "global" ? GLOBAL_VIEWS.find((v) => v.id === active.id) : undefined;
+
+  return (
+    <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+      <Sidebar
+        projects={config.projects}
+        active={active}
+        theme={config.theme}
+        onSelect={setActive}
+        onToggleTheme={toggleTheme}
+        onAddFolder={addFolder}
+        onSetHidden={setHidden}
+      />
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        {error && (
+          <div className="flex items-center gap-3 bg-red-700 px-4 py-1.5 text-xs text-white">
+            <span className="flex-1">Error: {error}</span>
+            <button onClick={() => setError(null)}>×</button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1">
+          {activeProject ? (
+            // "key" reinicia la pestaña activa al cambiar de proyecto.
+            <ProjectTabs key={activeProject.path} project={activeProject} />
+          ) : (
+            <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

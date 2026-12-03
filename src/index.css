@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* El tema oscuro se activa con la clase "dark" en <html> (ver lib/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  /* Estética utilitaria: todo en monoespaciada. */
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 13px;
+  /* Evita el rebote de scroll y la selección accidental de texto de la interfaz. */
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+button {
+  font-family: inherit;
+}
+
+/* Barras de scroll delgadas y sobrias. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #78716c transparent;
+}
