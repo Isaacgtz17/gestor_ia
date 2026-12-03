@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
+import { openCapture } from "../lib/extras";
 import { useTerminals } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
@@ -140,6 +141,15 @@ export default function Sidebar({
             </button>
           </div>
         )}
+        <div className="flex">
+          <button
+            title="Anotar una tarea o idea al vuelo (el atajo de teclado se configura en Ajustes)"
+            className={`${itemBase} ${itemIdle}`}
+            onClick={() => openCapture().catch(() => {})}
+          >
+            + Captura rápida
+          </button>
+        </div>
         <div className="flex">
           <button
             className={`${itemBase} ${

@@ -12,34 +12,13 @@ mod pty;
 mod reports;
 mod search;
 mod sessions;
+mod shortcuts;
 mod tasks;
 mod time;
 mod tray;
 mod watcher;
 
 use tauri::{Manager, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-
-/// Registra el atajo global de captura rápida que esté en la configuración.
-/// Si el atajo es inválido o ya lo usa otro programa, la app sigue sin él.
-fn register_quick_capture(app: &tauri::AppHandle) {
-    let shortcut = config::load_config()
-        .map(|c| c.shortcuts.quick_capture)
-        .unwrap_or_default();
-    if shortcut.trim().is_empty() {
-        return;
-    }
-    let result = app
-        .global_shortcut()
-        .on_shortcut(shortcut.as_str(), |app, _shortcut, event| {
-            if event.state() == ShortcutState::Pressed {
-                tray::show_capture(app);
-            }
-        });
-    if let Err(error) = result {
-        eprintln!("No se pudo registrar el atajo de captura rápida ({shortcut}): {error}");
-    }
-}
 
 pub fn run() {
     tauri::Builder::default()
@@ -56,7 +35,8 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             tray::build(&handle)?;
-            register_quick_capture(&handle);
+            // Si el atajo está ocupado por otro programa, la app sigue y lo avisa en Ajustes.
+            shortcuts::register_from_config(&handle);
             // Tareas de fondo: reportes programados, avisos de vencimiento y avisos de Claude Code.
             reports::start_scheduler(handle.clone());
             alerts::start(handle.clone());
@@ -139,6 +119,9 @@ pub fn run() {
             hooks::hooks_status,
             hooks::install_hooks,
             hooks::uninstall_hooks,
+            shortcuts::set_quick_capture_shortcut,
+            shortcuts::quick_capture_error,
+            shortcuts::open_capture,
             tray::hide_capture,
             tray::focus_main,
             watcher::watch_project

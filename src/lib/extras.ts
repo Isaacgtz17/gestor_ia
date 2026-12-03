@@ -73,6 +73,21 @@ export function useClaudeStates(): Record<string, ClaudeState> {
 
 // ---- Ventanas ----
 
+/** Abre la ventanita de captura rápida. */
+export function openCapture(): Promise<void> {
+  return invoke("open_capture");
+}
+
+/** Cambia el atajo global de captura rápida. Falla si otro programa ya lo usa. */
+export function setQuickCaptureShortcut(shortcut: string): Promise<void> {
+  return invoke("set_quick_capture_shortcut", { shortcut });
+}
+
+/** Motivo por el que el atajo actual no funciona, o `null` si está bien. */
+export function quickCaptureError(): Promise<string | null> {
+  return invoke("quick_capture_error");
+}
+
 /** Oculta la ventanita de captura rápida. */
 export function hideCapture(): Promise<void> {
   return invoke("hide_capture");

@@ -69,7 +69,7 @@ pub struct ShortcutsConfig {
 impl Default for ShortcutsConfig {
     fn default() -> Self {
         Self {
-            quick_capture: "Ctrl+Alt+Space".into(),
+            quick_capture: crate::shortcuts::DEFAULT.into(),
             search: "Ctrl+K".into(),
             extra: Map::new(),
         }
@@ -167,7 +167,13 @@ fn load_from(path: &Path) -> Result<AppConfig, String> {
     let text = text.trim_start_matches('\u{feff}');
 
     match serde_json::from_str::<AppConfig>(text) {
-        Ok(config) => Ok(config),
+        Ok(mut config) => {
+            // El atajo original choca con la app de escritorio de Claude: se pasa al nuevo.
+            if config.shortcuts.quick_capture == crate::shortcuts::OLD_DEFAULT {
+                config.shortcuts.quick_capture = crate::shortcuts::DEFAULT.into();
+            }
+            Ok(config)
+        }
         Err(_) => {
             // JSON dañado: se respalda y se arranca con valores por defecto.
             let backup = path.with_extension("json.bak");

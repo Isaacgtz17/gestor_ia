@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import type { AiMode, AppConfig, ReportsConfig } from "../lib/config";
-import { input, label } from "../lib/ui";
+import { openCapture, quickCaptureError, setQuickCaptureShortcut } from "../lib/extras";
+import { button, buttonPrimary, input, label } from "../lib/ui";
 
 interface Props {
   config: AppConfig;
@@ -47,6 +49,29 @@ const option = "flex cursor-pointer items-start gap-2 py-1";
 /** Ajustes de la app. Cada cambio se guarda al momento en `config.json`. */
 export default function SettingsView({ config, onChange }: Props) {
   const reports = config.reports;
+  const [shortcutDraft, setShortcutDraft] = useState(config.shortcuts.quickCapture);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
+
+  // Al abrir Ajustes se muestra si el atajo guardado no se pudo registrar al arrancar.
+  useEffect(() => {
+    quickCaptureError()
+      .then(setShortcutError)
+      .catch(() => {});
+  }, []);
+
+  /** Registra el atajo nuevo; solo se guarda en la configuración si Windows lo aceptó. */
+  async function applyShortcut() {
+    const shortcut = shortcutDraft.trim();
+    try {
+      await setQuickCaptureShortcut(shortcut);
+      setShortcutError(null);
+      onChange({ ...config, shortcuts: { ...config.shortcuts, quickCapture: shortcut } });
+    } catch (e) {
+      setShortcutError(String(e));
+      // El intento fallido quitó el atajo anterior: se vuelve a poner el que estaba guardado.
+      setQuickCaptureShortcut(config.shortcuts.quickCapture).catch(() => {});
+    }
+  }
 
   function setReports(patch: Partial<ReportsConfig>) {
     onChange({ ...config, reports: { ...reports, ...patch } });
@@ -98,6 +123,42 @@ export default function SettingsView({ config, onChange }: Props) {
             </span>
           </span>
         </label>
+      </section>
+
+      <section className={panel}>
+        <h2 className={sectionTitle}>Captura rápida</h2>
+        <p className="mb-3 max-w-3xl text-xs text-stone-500">
+          Ventanita para anotar una tarea o una idea desde cualquier programa, sin abrir Planner. Se abre con
+          el atajo de teclado o con el botón "Captura rápida" de la barra lateral. Un atajo solo puede tener un
+          dueño en Windows: si otro programa ya lo usa (por ejemplo, la app de Claude usa Ctrl+Alt+Espacio),
+          hay que elegir otro.
+        </p>
+        <div className="flex max-w-xl items-end gap-2">
+          <div className="flex-1">
+            <label className={label}>Atajo (ejemplos: Ctrl+Alt+N, Ctrl+Shift+J, Alt+F9)</label>
+            <input
+              className={input}
+              value={shortcutDraft}
+              onChange={(e) => setShortcutDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && applyShortcut()}
+            />
+          </div>
+          <button className={buttonPrimary} onClick={applyShortcut}>
+            Aplicar
+          </button>
+          <button className={button} onClick={() => openCapture().catch(() => {})}>
+            Probar
+          </button>
+        </div>
+        <p className="mt-2 text-xs">
+          {shortcutError ? (
+            <span className="text-red-600 dark:text-red-400">{shortcutError}</span>
+          ) : (
+            <span className="text-stone-500">
+              Atajo activo: <b>{config.shortcuts.quickCapture || "(ninguno)"}</b>
+            </span>
+          )}
+        </p>
       </section>
 
       <section className={panel}>
