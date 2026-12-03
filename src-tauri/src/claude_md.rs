@@ -47,9 +47,8 @@ Descripción, criterios de aceptación y notas.
 ### Otros archivos
 
 - `.planner/hitos.json`: lista `[{ "id": "H-01", "nombre": "...", "fecha": "AAAA-MM-DD", "descripcion": "..." }]`.
-- `.planner/notas/*.md`: notas libres en Markdown.
-- `.planner/diagramas/*.md`: Markdown con bloques ```mermaid.
-- `.planner/ideas/*.md`: ideas enviadas desde el pizarrón; atiende su sección "Pedido para Claude".
+- `.planner/notas/*.md`: notas libres en Markdown. Si una nota trae la sección
+  "Pedido para Claude" (las que se envían desde el pizarrón), atiende lo que pide.
 - `.planner/tiempo/`, `.planner/reportes/`, `.planner/conversaciones.json` y `.planner/pizarron/`:
   los administra la app; no hace falta editarlos."#;
 

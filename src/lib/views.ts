@@ -2,12 +2,11 @@
 import type { AppConfig } from "./config";
 
 /** "settings" es una vista global, pero se abre desde el botón Ajustes y no aparece en la lista. */
-export type GlobalViewId = "week" | "progress" | "reports" | "settings";
+export type GlobalViewId = "week" | "reports" | "settings";
 
-export const GLOBAL_VIEWS: { id: GlobalViewId; label: string; stage: number }[] = [
-  { id: "week", label: "Mi semana", stage: 5 },
-  { id: "progress", label: "Panel de progreso", stage: 2 },
-  { id: "reports", label: "Reportes", stage: 6 },
+export const GLOBAL_VIEWS: { id: GlobalViewId; label: string }[] = [
+  { id: "week", label: "Mi semana" },
+  { id: "reports", label: "Reportes" },
 ];
 
 export type ProjectTabId =
@@ -17,13 +16,13 @@ export type ProjectTabId =
   | "notes"
   | "whiteboard";
 
-export const PROJECT_TABS: { id: ProjectTabId; label: string; stage: number }[] = [
-  { id: "tasks", label: "Tareas", stage: 1 },
+export const PROJECT_TABS: { id: ProjectTabId; label: string }[] = [
+  { id: "tasks", label: "Tareas" },
   // Plan (calendario de tareas e hitos) y horas trabajadas, juntos en una pestaña.
-  { id: "timeline", label: "Tiempo", stage: 2 },
-  { id: "claude", label: "Claude", stage: 3 },
-  { id: "notes", label: "Notas", stage: 4 },
-  { id: "whiteboard", label: "Pizarrón", stage: 4 },
+  { id: "timeline", label: "Tiempo" },
+  { id: "claude", label: "Claude" },
+  { id: "notes", label: "Notas" },
+  { id: "whiteboard", label: "Pizarrón" },
 ];
 
 /** Qué se muestra en el área principal: una vista global o un proyecto. */

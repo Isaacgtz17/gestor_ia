@@ -7,13 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Subcarpetas que se crean al inicializar.
-const SUBDIRS: [&str; 8] = [
+const SUBDIRS: [&str; 6] = [
     "tareas",
     "tiempo",
     "notas",
-    "diagramas",
     "pizarron",
-    "ideas",
     "reportes/diario",
     "reportes/semanal",
 ];

@@ -7,7 +7,7 @@ import { useTerminals, type Placement, type TerminalKind, type TerminalTab } fro
 import { useProjectData } from "../../lib/useProjectData";
 import DocEditor from "../docs/DocEditor";
 import BoardPanel from "../whiteboard/BoardPanel";
-import { DOC_KINDS, NewDocDialog, OpenDocDialog } from "./PaneDialogs";
+import { DOC_KINDS, kindOf, NewDocDialog, OpenDocDialog } from "./PaneDialogs";
 import TerminalView from "./TerminalView";
 
 const MODE_KEY = "planner.terminalMode";
@@ -44,7 +44,7 @@ function guestLabel(pane: TerminalTab): string {
 function paneIcon(pane: TerminalTab): string {
   if (pane.kind === "claude") return "✳ ";
   if (pane.kind === "shell") return "› ";
-  return `${DOC_KINDS.find((k) => k.folder === pane.doc?.folder)?.icon ?? "▤"} `;
+  return `${pane.doc ? kindOf(pane.doc.folder).icon : "▤"} `;
 }
 
 const percent = (fraction: number) => `${fraction * 100}%`;
@@ -386,7 +386,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               >
                 ✳ Claude
               </button>
-              {DOC_KINDS.filter((k) => k.create).map((kind) => (
+              {DOC_KINDS.map((kind) => (
                 <button
                   key={kind.folder}
                   className={quickAdd}
@@ -531,7 +531,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
           {menuRow("› Terminal (PowerShell)", false, (target) => openShellOrClaude("shell", target))}
           {menuRow("✳ Claude Code", !menuProject, (target) => openShellOrClaude("claude", target))}
           <div className="my-1 border-t border-stone-700" />
-          {DOC_KINDS.filter((k) => k.create).map((kind) =>
+          {DOC_KINDS.map((kind) =>
             menuRow(`${kind.icon} ${kind.label} nuevo`.replace("Nota nuevo", "Nota nueva"), !menuProject, (target) =>
               setCreating({ ...target, folder: kind.folder }),
             ),

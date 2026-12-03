@@ -78,16 +78,16 @@ export default function QuickCapture() {
       if (kind === "tarea") {
         await saveTask(projectPath, { ...emptyTask(), titulo: content });
       } else {
-        const existing = await listDocs(projectPath, "ideas");
+        const existing = await listDocs(projectPath, "notas");
         const name = uniqueDocName(content, "md", existing.map((d) => d.name));
-        await writeDoc(projectPath, "ideas", name, `# Idea\n\n${content}\n`);
+        await writeDoc(projectPath, "notas", name, `# ${content}\n\n`);
       }
       try {
         localStorage.setItem(LAST_PROJECT_KEY, projectPath);
       } catch {
         // no pasa nada si no se puede recordar el proyecto
       }
-      setStatus(kind === "tarea" ? "Tarea guardada" : "Idea guardada");
+      setStatus(kind === "tarea" ? "Tarea guardada" : "Nota guardada");
       setText("");
       // Un instante para ver la confirmación antes de cerrar.
       window.setTimeout(close, 500);
@@ -125,14 +125,14 @@ export default function QuickCapture() {
         </span>
         <span className="flex-1" />
         {kindButton("tarea", "Tarea")}
-        {kindButton("idea", "Idea")}
+        {kindButton("idea", "Nota")}
       </div>
 
       <input
         ref={inputRef}
         autoFocus
         className={`${input} !py-2 !text-base`}
-        placeholder={kind === "tarea" ? "¿Qué hay que hacer?" : "Anota la idea…"}
+        placeholder={kind === "tarea" ? "¿Qué hay que hacer?" : "Anota lo que sea…"}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />

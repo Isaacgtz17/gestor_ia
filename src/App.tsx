@@ -1,7 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import Placeholder from "./components/Placeholder";
-import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
 import ReportsView from "./components/ReportsView";
 import SearchPalette from "./components/SearchPalette";
@@ -230,8 +228,6 @@ function AppShell() {
               onRestore={() => setMaximized(false)}
               onDesktop={() => setMaximized(true)}
             />
-          ) : activeGlobal?.id === "progress" ? (
-            <ProgressView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
           ) : activeGlobal?.id === "week" ? (
             <WeekView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
           ) : activeGlobal?.id === "reports" ? (
@@ -242,9 +238,7 @@ function AppShell() {
             />
           ) : active.kind === "global" && active.id === "settings" ? (
             <SettingsView config={config} onChange={updateConfig} onClose={closeSettings} />
-          ) : (
-            <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
-          )}
+          ) : null}
         </div>
         <TerminalDock
           projectPath={activeProject?.path ?? null}

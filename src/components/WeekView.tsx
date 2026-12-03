@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ProjectEntry } from "../lib/config";
 import { projectsSnapshot, type ProjectSnapshot } from "../lib/overview";
-import { compareTasks, isOverdue, toIsoDate, todayIso, type Task } from "../lib/tasks";
+import { compareTasks, isoDaysFromToday, isOverdue, toIsoDate, todayIso, type Task } from "../lib/tasks";
 import {
   entryMinutes,
   formatMinutes,
@@ -45,8 +45,8 @@ const PRIORITY_MARK: Record<string, string> = {
 };
 
 /**
- * Mi semana: tareas de todos los proyectos para cada día de la semana (según sus
- * fechas de inicio y fin), las atrasadas arriba y el tiempo registrado por día.
+ * Mi semana: avance de cada proyecto e hitos cercanos en una línea, las tareas atrasadas,
+ * y las tareas de todos los proyectos para cada día (según sus fechas) con el tiempo trabajado.
  */
 export default function WeekView({ projects, onOpenProject }: Props) {
   const [offset, setOffset] = useState(0);
@@ -115,6 +115,21 @@ export default function WeekView({ projects, onOpenProject }: Props) {
         }));
       })
       .sort((a, b) => b.minutes - a.minutes);
+  // Avance de cada proyecto con tareas: hechas / total y cuántas van atrasadas.
+  const progress = snapshots
+    .filter((s) => s.initialized && s.tasks.length > 0)
+    .map((s) => {
+      const total = s.tasks.length;
+      const done = s.tasks.filter((t) => t.estado === "hecha").length;
+      return { path: s.path, total, done, late: s.tasks.filter(isOverdue).length };
+    });
+  // Hitos de los próximos 30 días, del más cercano al más lejano.
+  const milestoneLimit = isoDaysFromToday(30);
+  const milestones = snapshots
+    .filter((s) => s.initialized)
+    .flatMap((s) => s.milestones.map((milestone) => ({ milestone, path: s.path })))
+    .filter(({ milestone }) => milestone.fecha && milestone.fecha >= today && milestone.fecha <= milestoneLimit)
+    .sort((a, b) => a.milestone.fecha!.localeCompare(b.milestone.fecha!));
   const weekMinutes = days.reduce((sum, day) => sum + minutesOn(day), 0);
   const weekAutoMinutes = days.reduce((sum, day) => sum + autoMinutesOn(day), 0);
 
@@ -159,6 +174,38 @@ export default function WeekView({ projects, onOpenProject }: Props) {
           Actualizar
         </button>
       </div>
+
+      {(progress.length > 0 || milestones.length > 0) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+          {progress.map((p) => (
+            <button
+              key={p.path}
+              title={`${nameOf(p.path)}: ${p.done} de ${p.total} tareas hechas${p.late > 0 ? `, ${p.late} atrasadas` : ""}`}
+              className="flex items-center gap-1.5 hover:text-orange-700 dark:hover:text-orange-400"
+              onClick={() => onOpenProject(p.path)}
+            >
+              <span className="max-w-32 truncate font-bold">{nameOf(p.path)}</span>
+              <span className="h-1.5 w-16 bg-stone-300 dark:bg-stone-800">
+                <span className="block h-full bg-orange-700" style={{ width: `${(p.done / p.total) * 100}%` }} />
+              </span>
+              <span className="text-stone-500">
+                {p.done}/{p.total}
+              </span>
+              {p.late > 0 && <span className="text-red-600 dark:text-red-400">{p.late} ⚠</span>}
+            </button>
+          ))}
+          {milestones.map(({ milestone, path }) => (
+            <button
+              key={path + milestone.id}
+              title={`Hito de ${nameOf(path)}`}
+              className="text-stone-500 hover:text-orange-700 dark:hover:text-orange-400"
+              onClick={() => onOpenProject(path)}
+            >
+              ◆ {milestone.fecha!.slice(5)} {milestone.nombre}
+            </button>
+          ))}
+        </div>
+      )}
 
       {overdue.length > 0 && (
         <section className="shrink-0 border border-red-600 p-2">

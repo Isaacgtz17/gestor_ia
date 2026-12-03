@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createDoc, docTitle, listDocs, type DocFolder, type DocInfo } from "../../lib/docs";
+import { createDoc, docTitle, listDocs, NOTE_FOLDERS, type DocFolder, type DocInfo } from "../../lib/docs";
 import { button, buttonPrimary, input, label } from "../../lib/ui";
 
 /** Tipos de documento que se pueden abrir como panel. */
-export const DOC_KINDS: { folder: DocFolder; label: string; icon: string; create: boolean }[] = [
-  { folder: "notas", label: "Nota", icon: "▤", create: true },
-  // Los diagramas ya no se crean como tipo aparte (para dibujar está el pizarrón, y una nota
-  // admite bloques Mermaid). Los que ya existan se siguen pudiendo abrir.
-  { folder: "diagramas", label: "Diagrama", icon: "◇", create: false },
-  { folder: "pizarron", label: "Pizarrón", icon: "✎", create: true },
-  // Las ideas nacen desde el pizarrón, no desde el menú.
-  { folder: "ideas", label: "Idea", icon: "✦", create: false },
+export const DOC_KINDS: { folder: DocFolder; label: string; icon: string; folders: DocFolder[] }[] = [
+  // Las notas incluyen las carpetas de versiones anteriores (ideas y diagramas).
+  { folder: "notas", label: "Nota", icon: "▤", folders: NOTE_FOLDERS },
+  { folder: "pizarron", label: "Pizarrón", icon: "✎", folders: ["pizarron"] },
 ];
+
+/** Tipo al que pertenece una carpeta (una idea o un diagrama antiguos cuentan como nota). */
+export function kindOf(folder: DocFolder) {
+  return DOC_KINDS.find((k) => k.folders.includes(folder)) ?? DOC_KINDS[0];
+}
 
 const overlay = "fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-6";
 const dialog =
@@ -27,9 +28,9 @@ interface NewDocProps {
   onClose: () => void;
 }
 
-/** Pide el título de una nota, diagrama o pizarrón nuevo y crea el archivo. */
+/** Pide el título de una nota o pizarrón nuevo y crea el archivo. */
 export function NewDocDialog({ projectPath, folder, onCreated, onClose }: NewDocProps) {
-  const kind = DOC_KINDS.find((k) => k.folder === folder)!;
+  const kind = kindOf(folder);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,8 +67,7 @@ export function NewDocDialog({ projectPath, folder, onCreated, onClose }: NewDoc
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <p className="text-[11px] text-stone-500">Se guarda en .planner/{folder}/ dentro del proyecto.</p>
-          {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+                    {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t border-stone-300 px-4 py-2 dark:border-stone-700">
           <button type="button" className={button} onClick={onClose}>
@@ -88,25 +88,24 @@ interface OpenDocProps {
   onClose: () => void;
 }
 
-/** Lista las notas, diagramas, pizarrones e ideas del proyecto para abrir uno como panel. */
+/** Lista las notas y pizarrones del proyecto para abrir uno como panel. */
 export function OpenDocDialog({ projectPath, onPick, onClose }: OpenDocProps) {
-  const [docs, setDocs] = useState<Record<string, DocInfo[]> | null>(null);
+  const [docs, setDocs] = useState<{ folder: DocFolder; name: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all(DOC_KINDS.map((k) => listDocs(projectPath, k.folder)))
+    const folders = DOC_KINDS.flatMap((k) => k.folders);
+    Promise.all(folders.map((folder) => listDocs(projectPath, folder)))
       .then((lists) => {
         if (cancelled) return;
-        setDocs(Object.fromEntries(DOC_KINDS.map((k, i) => [k.folder, lists[i]])));
+        setDocs(lists.flatMap((list: DocInfo[], i) => list.map((doc) => ({ folder: folders[i], name: doc.name }))));
       })
       .catch((e) => !cancelled && setError(String(e)));
     return () => {
       cancelled = true;
     };
   }, [projectPath]);
-
-  const total = docs ? Object.values(docs).reduce((sum, list) => sum + list.length, 0) : 0;
 
   return (
     <div className={overlay} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -115,31 +114,33 @@ export function OpenDocDialog({ projectPath, onPick, onClose }: OpenDocProps) {
         <div className="min-h-24 space-y-3 overflow-y-auto p-4">
           {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
           {!docs && !error && <p className="text-xs text-stone-500">Buscando…</p>}
-          {docs && total === 0 && (
-            <p className="text-xs text-stone-500">
-              Este proyecto todavía no tiene notas, diagramas ni pizarrones. Crea uno desde el menú.
-            </p>
+          {docs && docs.length === 0 && (
+            <p className="text-xs text-stone-500">Este proyecto todavía no tiene notas ni pizarrones.</p>
           )}
           {docs &&
-            DOC_KINDS.filter((k) => docs[k.folder].length > 0).map((kind) => (
-              <div key={kind.folder}>
-                <p className={label}>
-                  {kind.icon} {kind.label}s
-                </p>
-                {docs[kind.folder].map((doc) => (
-                  <button
-                    key={doc.name}
-                    className="block w-full truncate px-2 py-1 text-left text-[13px] hover:bg-orange-700 hover:text-white"
-                    onClick={() => {
-                      onPick(kind.folder, doc.name);
-                      onClose();
-                    }}
-                  >
-                    {docTitle(doc.name)}
-                  </button>
-                ))}
-              </div>
-            ))}
+            DOC_KINDS.map((kind) => {
+              const items = docs.filter((doc) => kind.folders.includes(doc.folder));
+              if (items.length === 0) return null;
+              return (
+                <div key={kind.folder}>
+                  <p className={label}>
+                    {kind.icon} {kind.label === "Nota" ? "Notas" : "Pizarrones"}
+                  </p>
+                  {items.map((doc) => (
+                    <button
+                      key={`${doc.folder}/${doc.name}`}
+                      className="block w-full truncate px-2 py-1 text-left text-[13px] hover:bg-orange-700 hover:text-white"
+                      onClick={() => {
+                        onPick(doc.folder, doc.name);
+                        onClose();
+                      }}
+                    >
+                      {docTitle(doc.name)}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
         </div>
         <div className="flex justify-end border-t border-stone-300 px-4 py-2 dark:border-stone-700">
           <button className={button} onClick={onClose}>

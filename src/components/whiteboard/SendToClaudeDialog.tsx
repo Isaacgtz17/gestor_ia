@@ -18,7 +18,7 @@ interface Props {
 const NEW_SESSION = "nueva";
 
 /**
- * "Enviar a Claude": guarda la idea en `.planner/ideas/<slug>.md` y se la pasa a una
+ * "Enviar a Claude": guarda la idea como nota en `.planner/notas/<slug>.md` y se la pasa a una
  * sesión nueva o a una ya abierta. El pedido se puede editar antes de enviar.
  */
 export default function SendToClaudeDialog({ projectPath, defaultTitle, flow, usedWholeBoard, onClose }: Props) {
@@ -38,11 +38,11 @@ export default function SendToClaudeDialog({ projectPath, defaultTitle, flow, us
     setBusy(true);
     setError(null);
     try {
-      const existing = await listDocs(projectPath, "ideas");
+      const existing = await listDocs(projectPath, "notas");
       const name = uniqueDocName(cleanTitle, "md", existing.map((d) => d.name));
-      await writeDoc(projectPath, "ideas", name, document);
+      await writeDoc(projectPath, "notas", name, document);
 
-      const prompt = `Lee .planner/ideas/${name} y atiende lo que pide la sección Pedido para Claude.`;
+      const prompt = `Lee .planner/notas/${name} y atiende lo que pide la sección Pedido para Claude.`;
       let sessionId: string | undefined;
       if (target === NEW_SESSION) {
         sessionId = crypto.randomUUID();
@@ -64,7 +64,7 @@ export default function SendToClaudeDialog({ projectPath, defaultTitle, flow, us
         setMaximized(true);
       }
 
-      // Vínculo idea ↔ sesión, en conversaciones.json.
+      // Vínculo nota ↔ sesión, en conversaciones.json.
       if (sessionId) {
         const metas = await listConversations(projectPath);
         const meta = metas.find((m) => m.sessionId === sessionId) ?? {
@@ -72,8 +72,8 @@ export default function SendToClaudeDialog({ projectPath, defaultTitle, flow, us
           nombre: cleanTitle,
           ultimaActividad: new Date().toISOString(),
         };
-        const ideas = Array.isArray(meta.ideas) ? (meta.ideas as string[]) : [];
-        await saveConversation(projectPath, { ...meta, ideas: [...new Set([...ideas, name])] });
+        const notas = Array.isArray(meta.notasVinculadas) ? (meta.notasVinculadas as string[]) : [];
+        await saveConversation(projectPath, { ...meta, notasVinculadas: [...new Set([...notas, name])] });
       }
       onClose();
     } catch (e) {
@@ -137,7 +137,7 @@ export default function SendToClaudeDialog({ projectPath, defaultTitle, flow, us
 
         <div className="flex items-center gap-2 border-t border-stone-300 px-4 py-2 dark:border-stone-700">
           <span className="min-w-0 flex-1 truncate text-[11px] text-stone-500">
-            Se guarda en .planner/ideas/ antes de enviar.
+            Se guarda como nota antes de enviar.
           </span>
           <button className={button} onClick={onClose}>
             Cancelar

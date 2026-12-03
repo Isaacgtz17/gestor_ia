@@ -13,15 +13,15 @@ const KIND_LABEL: Record<SearchKind, string> = {
   proyecto: "Proyecto",
   tarea: "Tarea",
   notas: "Nota",
-  ideas: "Idea",
-  diagramas: "Diagrama",
+  ideas: "Nota",
+  diagramas: "Nota",
   pizarron: "Pizarrón",
   conversacion: "Conversación",
 };
 
 const MAX_RESULTS = 40;
 
-/** Búsqueda global (Ctrl+K): proyectos, tareas, notas, ideas, diagramas, pizarrones y conversaciones. */
+/** Búsqueda global (Ctrl+K): proyectos, tareas, notas, pizarrones y conversaciones. */
 export default function SearchPalette({ projects, onPick, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<SearchItem[] | null>(null);
@@ -97,7 +97,7 @@ export default function SearchPalette({ projects, onPick, onClose }: Props) {
         <input
           autoFocus
           className="border-b border-stone-300 bg-transparent px-4 py-3 text-base outline-none dark:border-stone-700"
-          placeholder="Buscar tareas, notas, ideas, conversaciones, proyectos…"
+          placeholder="Buscar tareas, notas, conversaciones, proyectos…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

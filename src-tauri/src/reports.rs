@@ -434,7 +434,7 @@ fn project_section(activity: &ProjectActivity) -> Option<String> {
         }
         out.push('\n');
     }
-    push_list(&mut out, "Notas, ideas y diagramas modificados", &activity.docs);
+    push_list(&mut out, "Notas modificadas", &activity.docs);
     Some(out)
 }
 

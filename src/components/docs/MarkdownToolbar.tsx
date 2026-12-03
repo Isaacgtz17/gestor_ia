@@ -11,7 +11,6 @@ interface Tool {
 const prefix = (text: string) => (editor: CodeEditorHandle) => editor.prefixLines(() => text);
 
 const TABLE = "| Columna 1 | Columna 2 |\n| --- | --- |\n| dato | dato |\n| dato | dato |";
-const DIAGRAM = '```mermaid\nflowchart TD\n  A["Inicio"] --> B["Paso"]\n  B --> C["Fin"]\n```';
 
 /** Grupos de botones; entre grupos va un separador. */
 const GROUPS: Tool[][] = [
@@ -59,11 +58,6 @@ const GROUPS: Tool[][] = [
   ],
   [
     { label: "Tabla", help: "Inserta una tabla de ejemplo para rellenar", run: (e) => e.insertBlock(TABLE) },
-    {
-      label: "Diagrama",
-      help: "Inserta un diagrama de flujo (Mermaid) de ejemplo: cajas unidas con flechas",
-      run: (e) => e.insertBlock(DIAGRAM),
-    },
     { label: "Línea", help: "Línea divisoria. Se escribe:  ---", run: (e) => e.insertBlock("---") },
   ],
 ];

@@ -16,8 +16,8 @@ Claude Code. Tauri 2 (Rust) + React 19 + TypeScript + Vite + Tailwind 4.
 ## Principio central
 
 Los datos de cada proyecto viven como archivos de texto en `<proyecto>/.planner/` (tareas en
-Markdown con frontmatter YAML, hitos y conversaciones en JSON, tiempo en JSONL, notas, diagramas,
-pizarrones, ideas, reportes). La app observa esa carpeta con `notify` y recarga en vivo. Lo global
+Markdown con frontmatter YAML, hitos y conversaciones en JSON, tiempo en JSONL, notas,
+pizarrones, reportes). La app observa esa carpeta con `notify` y recarga en vivo. Lo global
 está en `%APPDATA%\planner\`. Las sesiones de Claude Code (`~/.claude/projects`) **solo se leen**.
 
 Reglas que se mantienen en todo el código:
@@ -40,21 +40,20 @@ Reglas que se mantienen en todo el código:
 | `sessions.rs` | Lee sesiones JSONL; título, conteo y **ratos de actividad** (tiempo automático) |
 | `conversations.rs` | Metadatos propios de sesiones (`conversaciones.json`) |
 | `pty.rs` | Terminales con portable-pty (Claude y PowerShell) |
-| `docs.rs` | Notas, diagramas, ideas y pizarrones |
+| `docs.rs` | Notas y pizarrones |
 | `time.rs` | Registros de tiempo y cronómetro único |
 | `overview.rs` | Lecturas de varios proyectos para vistas globales |
 | `reports.rs` | Reportes diario/semanal, programador y resumen con `claude -p` en modo mínimo |
 | `search.rs` | Índice para Ctrl+K |
-| `claude_md.rs`, `hooks.rs` | Sección en CLAUDE.md y avisos de estado mediante hooks |
+| `claude_md.rs`, `hooks.rs` | Sección en CLAUDE.md y estado de los agentes mediante hooks |
 | `tray.rs`, `alerts.rs` | Bandeja, ventanas y notificaciones |
 | `watcher.rs` | Observa `.planner/` del proyecto activo |
 
 `src/` (frontend): `lib/` tiene tipos y llamadas `invoke` por tema, más `layout.ts` (árbol del
 mosaico) y `terminals.tsx` (estado global de paneles). `components/` sigue las pestañas:
 `tasks/`, `timeline/` y `time/` (juntas en la pestaña Tiempo), `claude/`, `docs/`, `whiteboard/`,
-`terminal/` (escritorio de paneles), y las vistas globales `WeekView`, `ProgressView`,
-`ReportsView` (con selector de proyecto), `SettingsView`. La pestaña Diagramas se quitó; los
-diagramas que existan se ven desde Notas.
+`terminal/` (escritorio de paneles), y las vistas globales `WeekView` (incluye el avance por
+proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `SettingsView`.
 
 ## Detalles que no son obvios
 
@@ -70,6 +69,10 @@ diagramas que existan se ven desde Notas.
   blanco): hay que reiniciar `tauri dev`. Editar `TerminalView.tsx` reinicia las terminales.
 - **Orden y pestañas a medida**: en `config.json`, `projectOrder: "manual"` (orden de proyectos
   al arrastrar) y `tabs: { order, hidden }` (barra de pestañas). Viven en los campos extra.
+- **Solo notas y pizarrones**: ya no hay diagramas ni ideas como tipos aparte, ni Mermaid en la
+  vista previa. Las carpetas `ideas/` y `diagramas/` de proyectos antiguos se siguen leyendo y
+  se muestran mezcladas con las notas (`NOTE_FOLDERS`); nada nuevo se crea ahí. "Enviar a
+  Claude" desde el pizarrón guarda una nota. Excalidraw trae su propio Mermaid: no es nuestro.
 - **Paneles**: todos son hijos directos de un contenedor y se colocan con posiciones absolutas
   calculadas del árbol (`computeLayout`). No anidar componentes por panel: reubicar un panel en
   el árbol de React reiniciaría su terminal.

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 // ---- Búsqueda global ----
 
+/** "ideas" y "diagramas" son carpetas de versiones anteriores: hoy se tratan como notas. */
 export type SearchKind = "proyecto" | "tarea" | "notas" | "ideas" | "diagramas" | "pizarron" | "conversacion";
 
 export interface SearchItem {
@@ -36,10 +37,6 @@ export function configureClaudeMd(projectPath: string): Promise<void> {
 
 export function hooksStatus(projectPath: string): Promise<boolean> {
   return invoke("hooks_status", { projectPath });
-}
-
-export function installHooks(projectPath: string): Promise<void> {
-  return invoke("install_hooks", { projectPath });
 }
 
 export function uninstallHooks(projectPath: string): Promise<void> {

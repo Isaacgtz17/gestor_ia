@@ -1,10 +1,12 @@
 //! Avisos de Claude Code ("está esperando respuesta", "terminó").
 //!
-//! Es opcional y se instala por proyecto: se agregan hooks a
-//! `<proyecto>/.claude/settings.local.json` que, en cada evento, ejecutan un script
-//! pequeño. El script deja un archivo en `%APPDATA%\planner\signals\` y la app lo lee.
-//! Solo se tocan las entradas propias (las que nombran `planner-hook`); cualquier otro
-//! hook o ajuste del archivo se conserva.
+//! Cada agente abierto desde la app recibe, con `claude --settings`, unos hooks que en cada
+//! evento ejecutan un script pequeño. El script deja un archivo en
+//! `%APPDATA%\planner\signals\` y la app lo lee.
+//!
+//! Versiones anteriores instalaban esos hooks en `<proyecto>/.claude/settings.local.json`;
+//! aquí queda solo cómo detectarlos y quitarlos (se tocan únicamente las entradas propias,
+//! las que nombran `planner-hook`).
 
 use crate::alerts::notify;
 use crate::config::{app_dir, write_atomic};
@@ -162,18 +164,6 @@ pub fn hooks_status(project_path: String) -> bool {
                 .flatten()
                 .any(is_ours)
         })
-}
-
-/// Instala los avisos en `.claude/settings.local.json` del proyecto.
-#[tauri::command]
-pub fn install_hooks(project_path: String) -> Result<(), String> {
-    if !Path::new(&project_path).is_dir() {
-        return Err(format!("La carpeta no existe: {project_path}"));
-    }
-    let path = settings_path(&project_path);
-    let mut settings = read_settings(&path)?;
-    add_ours(&mut settings, &hook_command()?)?;
-    write_settings(&path, &settings)
 }
 
 /// Quita los avisos de Planner del proyecto.

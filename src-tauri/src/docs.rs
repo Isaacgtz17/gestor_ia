@@ -1,4 +1,5 @@
-//! Documentos de texto del proyecto: notas, diagramas, ideas (Markdown) y pizarrones
+//! Documentos de texto del proyecto: notas (Markdown; también las carpetas antiguas de ideas
+//! y diagramas) y pizarrones
 //! (Excalidraw), cada tipo en su subcarpeta de `.planner/`.
 
 use crate::config::write_atomic;
@@ -14,9 +15,6 @@ const FOLDERS: [(&str, &str); 4] = [
     ("ideas", "md"),
     ("pizarron", "excalidraw"),
 ];
-
-/// Tamaño máximo de un archivo externo que se puede importar.
-const MAX_IMPORT_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct DocInfo {
@@ -109,18 +107,6 @@ pub fn delete_doc(project_path: String, folder: String, name: String) -> Result<
         return Ok(());
     }
     fs::remove_file(&path).map_err(|e| format!("No se pudo borrar {}: {e}", path.display()))
-}
-
-/// Lee un archivo de texto cualquiera elegido por el usuario (para importar sus diagramas).
-#[tauri::command]
-pub fn read_external_text(path: String) -> Result<String, String> {
-    let size = fs::metadata(&path)
-        .map_err(|e| format!("No se pudo abrir {path}: {e}"))?
-        .len();
-    if size > MAX_IMPORT_BYTES {
-        return Err("El archivo es demasiado grande para importarlo (máximo 2 MB).".into());
-    }
-    fs::read_to_string(&path).map_err(|e| format!("No se pudo leer {path} como texto: {e}"))
 }
 
 #[cfg(test)]

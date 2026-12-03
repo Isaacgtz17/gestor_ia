@@ -1,7 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
-/** Subcarpetas de `.planner/` que guardan documentos. */
+/**
+ * Subcarpetas de `.planner/` que guardan documentos. Hoy solo se crean notas y pizarrones;
+ * "ideas" y "diagramas" son de versiones anteriores y se muestran como notas.
+ */
 export type DocFolder = "notas" | "diagramas" | "ideas" | "pizarron";
+
+/** Carpetas cuyos documentos se muestran juntos como notas. */
+export const NOTE_FOLDERS: DocFolder[] = ["notas", "ideas", "diagramas"];
 
 export interface DocInfo {
   name: string;
@@ -22,11 +28,6 @@ export function writeDoc(projectPath: string, folder: DocFolder, name: string, c
 
 export function deleteDoc(projectPath: string, folder: DocFolder, name: string): Promise<void> {
   return invoke("delete_doc", { projectPath, folder, name });
-}
-
-/** Lee un archivo de texto cualquiera elegido por el usuario. */
-export function readExternalText(path: string): Promise<string> {
-  return invoke("read_external_text", { path });
 }
 
 /** Convierte un título en nombre de archivo: minúsculas, sin acentos, con guiones. */
@@ -63,9 +64,6 @@ export function newDocContent(folder: DocFolder, title: string): string {
       2,
     );
   }
-  if (folder === "diagramas") {
-    return `# ${title}\n\n\`\`\`mermaid\nflowchart TD\n  A["Inicio"] --> B["Siguiente paso"]\n\`\`\`\n`;
-  }
   return `# ${title}\n\n`;
 }
 
@@ -80,24 +78,4 @@ export async function createDoc(projectPath: string, folder: DocFolder, title: s
 /** Nombre para mostrar: sin extensión. */
 export function docTitle(name: string): string {
   return name.replace(/\.(md|excalidraw)$/i, "");
-}
-
-const MERMAID_BLOCK = /```mermaid\s*\n([\s\S]*?)```/g;
-const MERMAID_START =
-  /^\s*(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|timeline|journey|gitGraph)\b/;
-
-/**
- * Bloques Mermaid de un texto (una respuesta de Claude, un archivo…). Si el texto
- * no tiene bloques pero es directamente un diagrama, se devuelve entero.
- */
-export function extractMermaidBlocks(text: string): string[] {
-  const blocks = [...text.matchAll(MERMAID_BLOCK)].map((m) => m[1].trim()).filter(Boolean);
-  if (blocks.length > 0) return blocks;
-  return MERMAID_START.test(text) ? [text.trim()] : [];
-}
-
-/** Documento Markdown con un bloque ```mermaid por diagrama. */
-export function diagramDocument(title: string, blocks: string[]): string {
-  const sections = blocks.map((code) => "```mermaid\n" + code + "\n```");
-  return `# ${title}\n\n${sections.join("\n\n")}\n`;
 }

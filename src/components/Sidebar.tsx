@@ -155,7 +155,7 @@ export default function Sidebar({
           [ PLANNER ]
         </span>
         <span
-          title="Buscar en todo: tareas, notas, ideas, conversaciones y proyectos"
+          title="Buscar en todo: tareas, notas, conversaciones y proyectos"
           className="px-3 text-[11px] text-stone-500"
         >
           Ctrl+K busca

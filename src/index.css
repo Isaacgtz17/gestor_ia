@@ -115,17 +115,6 @@ button {
   border-top: 1px solid #78716c;
   margin: 1em 0;
 }
-.md-preview .md-mermaid {
-  margin: 0.8em 0;
-  overflow-x: auto;
-}
-.md-preview .md-mermaid-error {
-  border: 1px solid #b91c1c;
-  color: #b91c1c;
-  padding: 0.4em 0.6em;
-  white-space: pre-wrap;
-}
-
 /* ---- Timeline (frappe-gantt): colores por estado y misma estética que el resto ---- */
 
 .planner-gantt .gantt-container {

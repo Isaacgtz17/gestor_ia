@@ -1,45 +1,34 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   deleteDoc,
-  diagramDocument,
   docTitle,
-  extractMermaidBlocks,
   listDocs,
-  readExternalText,
+  newDocContent,
+  NOTE_FOLDERS,
   uniqueDocName,
   writeDoc,
   type DocFolder,
-  type DocInfo,
 } from "../../lib/docs";
 import { getProjectInfo } from "../../lib/projects";
 import { useTerminals } from "../../lib/terminals";
 import { button, buttonDanger, buttonPrimary, input } from "../../lib/ui";
 import DocEditor from "./DocEditor";
 
-export interface DocFolderOption {
-  id: DocFolder;
-  label: string;
+/** Una nota: su archivo y la carpeta donde vive (las nuevas, siempre en `notas`). */
+interface Note {
+  folder: DocFolder;
+  name: string;
 }
 
-interface Props {
-  projectPath: string;
-  /** Carpetas que muestra la pestaña (Notas muestra notas e ideas; Diagramas, solo diagramas). */
-  folders: DocFolderOption[];
-  /** Contenido inicial de un documento nuevo. */
-  template: (title: string) => string;
-  /** Muestra los botones para traer diagramas Mermaid de un archivo o del portapapeles. */
-  allowMermaidImport?: boolean;
-}
+const sameNote = (a: Note | null, b: Note) => !!a && a.folder === b.folder && a.name === b.name;
 
-/** Pestaña de documentos Markdown: lista a la izquierda, editor con vista previa a la derecha. */
-export default function DocsTab({ projectPath, folders, template, allowMermaidImport }: Props) {
+/** Pestaña Notas: lista a la izquierda, editor con vista previa a la derecha. */
+export default function DocsTab({ projectPath }: { projectPath: string }) {
   const { openTerminal } = useTerminals();
-  const [folder, setFolder] = useState<DocFolder>(folders[0].id);
   const [initialized, setInitialized] = useState<boolean | null>(null);
-  const [docs, setDocs] = useState<DocInfo[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [selected, setSelected] = useState<Note | null>(null);
   const [newTitle, setNewTitle] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +37,14 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
     try {
       const info = await getProjectInfo(projectPath);
       setInitialized(info.initialized);
-      if (info.initialized) setDocs(await listDocs(projectPath, folder));
+      if (!info.initialized) return;
+      // Se juntan las carpetas de versiones anteriores (ideas, diagramas) con las notas.
+      const lists = await Promise.all(NOTE_FOLDERS.map((folder) => listDocs(projectPath, folder)));
+      setNotes(lists.flatMap((list, i) => list.map((doc) => ({ folder: NOTE_FOLDERS[i], name: doc.name }))));
     } catch (e) {
       setError(String(e));
     }
-  }, [projectPath, folder]);
+  }, [projectPath]);
 
   useEffect(() => {
     setSelected(null);
@@ -73,24 +65,21 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
     };
   }, [projectPath, reload]);
 
-  // Si el documento abierto se borró por fuera, se deja de mostrar.
+  // Si la nota abierta se borró por fuera, se deja de mostrar.
   useEffect(() => {
-    if (selected && !docs.some((d) => d.name === selected)) setSelected(null);
-  }, [docs, selected]);
-
-  async function createDoc(title: string, content: string) {
-    const name = uniqueDocName(title, "md", docs.map((d) => d.name));
-    await writeDoc(projectPath, folder, name, content);
-    await reload();
-    setSelected(name);
-  }
+    if (selected && !notes.some((note) => sameNote(selected, note))) setSelected(null);
+  }, [notes, selected]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     const title = newTitle?.trim();
     if (!title) return;
     try {
-      await createDoc(title, template(title));
+      const taken = notes.filter((note) => note.folder === "notas").map((note) => note.name);
+      const name = uniqueDocName(title, "md", taken);
+      await writeDoc(projectPath, "notas", name, newDocContent("notas", title));
+      await reload();
+      setSelected({ folder: "notas", name });
       setNewTitle(null);
       setError(null);
     } catch (e) {
@@ -101,40 +90,10 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
   async function handleDelete() {
     if (!selected) return;
     try {
-      await deleteDoc(projectPath, folder, selected);
+      await deleteDoc(projectPath, selected.folder, selected.name);
       setSelected(null);
       setConfirmDelete(false);
       await reload();
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  /** Crea un diagrama a partir de los bloques Mermaid encontrados en un texto. */
-  async function importMermaid(text: string, title: string) {
-    const blocks = extractMermaidBlocks(text);
-    if (blocks.length === 0) {
-      setError("No se encontraron bloques ```mermaid en ese contenido.");
-      return;
-    }
-    await createDoc(title, diagramDocument(title, blocks));
-    setError(null);
-  }
-
-  async function importFromFile() {
-    try {
-      const path = await open({ title: "Archivo con bloques mermaid", multiple: false });
-      if (typeof path !== "string") return;
-      const fileName = path.split(/[\\/]/).pop() ?? "importado";
-      await importMermaid(await readExternalText(path), fileName.replace(/\.[^.]+$/, ""));
-    } catch (e) {
-      setError(String(e));
-    }
-  }
-
-  async function importFromClipboard() {
-    try {
-      await importMermaid(await navigator.clipboard.readText(), "Diagrama pegado");
     } catch (e) {
       setError(String(e));
     }
@@ -144,13 +103,12 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
     if (!selected) return;
     openTerminal({
       kind: "doc",
-      title: docTitle(selected),
+      title: docTitle(selected.name),
       projectPath,
-      doc: { folder, name: selected },
-      // Si el documento ya está abierto como panel, se enfoca en vez de duplicarse.
-      reuseKey: `doc:${projectPath}:${folder}:${selected}`,
+      doc: selected,
+      // Si la nota ya está abierta como panel, se enfoca en vez de duplicarse.
+      reuseKey: `doc:${projectPath}:${selected.folder}:${selected.name}`,
       docMode: "both",
-      maximize: true,
     });
   }
 
@@ -158,7 +116,7 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
   if (!initialized) {
     return (
       <div className="p-5 text-sm text-stone-500">
-        Este proyecto no tiene <code>.planner/</code>. Inicialízalo desde la pestaña Tareas.
+        Este proyecto no tiene <code>.planner/</code>. Inicialízalo desde el escritorio o la pestaña Tareas.
       </div>
     );
   }
@@ -166,28 +124,10 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
   return (
     <div className="flex h-full min-h-0">
       <div className="flex w-60 shrink-0 flex-col border-r border-stone-300 dark:border-stone-700">
-        {folders.length > 1 && (
-          <div className="flex border-b border-stone-300 dark:border-stone-700">
-            {folders.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setFolder(f.id)}
-                className={`flex-1 px-2 py-1.5 text-xs uppercase tracking-wide ${
-                  f.id === folder
-                    ? "bg-orange-700 text-white"
-                    : "text-stone-600 hover:bg-stone-200 dark:text-stone-400 dark:hover:bg-stone-800"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1.5 p-2">
+        <div className="p-2">
           {newTitle === null ? (
-            <button className={buttonPrimary} onClick={() => setNewTitle("")}>
-              + Nuevo
+            <button className={`${buttonPrimary} w-full`} onClick={() => setNewTitle("")}>
+              + Nueva nota
             </button>
           ) : (
             <form onSubmit={handleCreate} className="flex gap-1">
@@ -204,45 +144,27 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
               </button>
             </form>
           )}
-          {allowMermaidImport && (
-            <>
-              <button
-                className={button}
-                title="Crea un diagrama con los bloques ```mermaid de un archivo"
-                onClick={importFromFile}
-              >
-                Importar de archivo
-              </button>
-              <button
-                className={button}
-                title="Copia una respuesta de Claude con bloques ```mermaid y pégala aquí"
-                onClick={importFromClipboard}
-              >
-                Pegar del portapapeles
-              </button>
-            </>
-          )}
         </div>
 
         {error && <p className="px-2 pb-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {docs.length === 0 && <p className="px-3 py-2 text-xs text-stone-500">Nada todavía.</p>}
-          {docs.map((doc) => (
+          {notes.length === 0 && <p className="px-3 py-2 text-xs text-stone-500">Nada todavía.</p>}
+          {notes.map((note) => (
             <button
-              key={doc.name}
-              title={doc.name}
+              key={`${note.folder}/${note.name}`}
+              title={note.name}
               onClick={() => {
-                setSelected(doc.name);
+                setSelected(note);
                 setConfirmDelete(false);
               }}
               className={`block w-full truncate px-3 py-1 text-left text-[13px] ${
-                doc.name === selected
+                sameNote(selected, note)
                   ? "bg-orange-700 text-white"
                   : "text-stone-700 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800"
               }`}
             >
-              {docTitle(doc.name)}
+              {docTitle(note.name)}
             </button>
           ))}
         </div>
@@ -251,16 +173,16 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
       <div className="min-w-0 flex-1">
         {selected ? (
           <DocEditor
-            // "key" reinicia el editor al cambiar de documento.
-            key={`${folder}/${selected}`}
+            // "key" reinicia el editor al cambiar de nota.
+            key={`${selected.folder}/${selected.name}`}
             projectPath={projectPath}
-            folder={folder}
-            name={selected}
+            folder={selected.folder}
+            name={selected.name}
             actions={
               <>
                 <button
                   className={button}
-                  title="Abre este documento como panel junto a las terminales"
+                  title="Abre esta nota como panel junto a las terminales"
                   onClick={openAsPane}
                 >
                   ▦ Como panel
@@ -279,7 +201,7 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
           />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-stone-500">
-            Elige un documento de la lista o crea uno nuevo.
+            Elige una nota de la lista o crea una nueva.
           </div>
         )}
       </div>

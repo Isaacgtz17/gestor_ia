@@ -181,7 +181,7 @@ export function elementsToFlowchart(elements: readonly SceneElement[]): Flowchar
   };
 }
 
-/** Archivo de idea (`.planner/ideas/<slug>.md`) con las secciones que espera Claude. */
+/** Nota con la idea (`.planner/notas/<slug>.md`) con las secciones que espera Claude. */
 export function ideaDocument(title: string, flow: FlowchartResult, request: string): string {
   const notes = flow.notes.length > 0 ? flow.notes.map((n) => `- ${n}`).join("\n") : "_Sin notas._";
   const diagram = flow.mermaid ? "```mermaid\n" + flow.mermaid + "\n```" : "_Sin diagrama._";

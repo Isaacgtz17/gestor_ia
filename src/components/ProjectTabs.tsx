@@ -10,25 +10,13 @@ import {
 } from "@dnd-kit/core";
 import { useState, type ReactNode } from "react";
 import type { ProjectEntry } from "../lib/config";
-import { newDocContent } from "../lib/docs";
-import { PROJECT_TABS, type ProjectTabId } from "../lib/views";
+import type { ProjectTabId } from "../lib/views";
 import ClaudeTab from "./claude/ClaudeTab";
-import Placeholder from "./Placeholder";
 import TasksTab from "./tasks/TasksTab";
 import TimelineTab from "./timeline/TimelineTab";
 import TimeTab from "./time/TimeTab";
-import DocsTab, { type DocFolderOption } from "./docs/DocsTab";
+import DocsTab from "./docs/DocsTab";
 import WhiteboardTab from "./whiteboard/WhiteboardTab";
-
-// Notas muestra también las ideas enviadas desde el pizarrón y los diagramas (Mermaid) que
-// ya existieran: la pestaña Diagramas se quitó porque para dibujar está el pizarrón.
-const NOTE_FOLDERS: DocFolderOption[] = [
-  { id: "notas", label: "Notas" },
-  { id: "ideas", label: "Ideas" },
-  { id: "diagramas", label: "Diagramas" },
-];
-
-const noteTemplate = (title: string) => newDocContent("notas", title);
 
 /** Pestaña de la barra que se puede arrastrar para cambiarla de lugar. */
 function SortableTab({ id, children }: { id: string; children: ReactNode }) {
@@ -89,7 +77,6 @@ export default function ProjectTabs({
   initialTab,
 }: Props) {
   const [activeTab, setActiveTab] = useState<ProjectTabId>(initialTab ?? "tasks");
-  const current = PROJECT_TABS.find((t) => t.id === activeTab) ?? PROJECT_TABS[0];
   /** Dentro de la pestaña Tiempo: el plan (calendario) o las horas trabajadas. */
   const [timeView, setTimeView] = useState<"plan" | "hours">("plan");
   // Arrastrar solo empieza tras mover unos píxeles, para que un clic normal siga siendo clic.
@@ -198,12 +185,10 @@ export default function ProjectTabs({
         ) : activeTab === "claude" ? (
           <ClaudeTab projectPath={project.path} projectName={project.name} />
         ) : activeTab === "notes" ? (
-          <DocsTab key="notes" projectPath={project.path} folders={NOTE_FOLDERS} template={noteTemplate} />
+          <DocsTab projectPath={project.path} />
         ) : activeTab === "whiteboard" ? (
           <WhiteboardTab projectPath={project.path} />
-        ) : (
-          <Placeholder title={current.label} stage={current.stage} />
-        )}
+        ) : null}
       </div>
     </div>
   );
