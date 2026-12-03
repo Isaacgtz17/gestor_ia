@@ -28,7 +28,9 @@ const QUICK_COMMANDS: { label: string; text: string; title: string }[] = [
   { label: "pull", text: "git pull", title: "Traer lo nuevo del remoto" },
   { label: "fetch", text: "git fetch --all --prune", title: "Consultar el remoto sin cambiar tus archivos (actualiza ↑ ↓)" },
   { label: "status", text: "git status", title: "Ver qué cambió" },
-  { label: "commit", text: 'git add -A; git commit -m "', title: "Confirmar todo: escribe el mensaje, cierra la comilla y pulsa Enter" },
+  // Las comillas van cerradas y la flecha izquierda (\x1b[D) deja el cursor entre ellas: con una
+  // comilla abierta, un Enter de más dejaba a PowerShell esperando el cierre (`>>`).
+  { label: "commit", text: 'git add -A; git commit -m ""\x1b[D', title: "Confirmar todo: escribe el mensaje entre las comillas y pulsa Enter" },
   { label: "push", text: "git push", title: "Subir tus commits al remoto" },
 ];
 
@@ -388,7 +390,7 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
           {QUICK_COMMANDS.map((command) => (
             <button
               key={command.label}
-              title={`${command.title}\n${command.text}`}
+              title={`${command.title}\n${command.text.replace("\x1b[D", "")}`}
               className="px-1.5 py-0.5 text-stone-600 hover:bg-orange-700 hover:text-white dark:text-stone-300"
               onClick={() => prepare(command.text)}
             >
