@@ -1,30 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
-import { deleteDoc, docTitle, listDocs, uniqueDocName, writeDoc, type DocInfo } from "../../lib/docs";
-import { elementsToFlowchart, type FlowchartResult } from "../../lib/excalidrawToMermaid";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { createDoc, deleteDoc, docTitle, listDocs, type DocInfo } from "../../lib/docs";
 import { getProjectInfo } from "../../lib/projects";
-import { buttonDanger, buttonPrimary, input } from "../../lib/ui";
-import type { BoardApi } from "./Board";
-import SendToClaudeDialog from "./SendToClaudeDialog";
-
-// Excalidraw pesa varios MB: se descarga solo al abrir esta pestaña.
-const Board = lazy(() => import("./Board"));
-
-const EMPTY_BOARD = JSON.stringify(
-  { type: "excalidraw", version: 2, source: "planner", elements: [], appState: {}, files: {} },
-  null,
-  2,
-);
+import { useTerminals } from "../../lib/terminals";
+import { button, buttonDanger, buttonPrimary, input } from "../../lib/ui";
+import BoardPanel from "./BoardPanel";
 
 /** Pestaña Pizarrón: lista de pizarrones a la izquierda y lienzo de Excalidraw a la derecha. */
 export default function WhiteboardTab({ projectPath }: { projectPath: string }) {
+  const { openTerminal } = useTerminals();
   const [initialized, setInitialized] = useState<boolean | null>(null);
   const [boards, setBoards] = useState<DocInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [api, setApi] = useState<BoardApi | null>(null);
-  const [sending, setSending] = useState<{ flow: FlowchartResult; usedWholeBoard: boolean } | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -40,17 +29,12 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
     reload();
   }, [reload]);
 
-  // Funciones estables: si cambiaran en cada render, el lienzo se recargaría.
-  const handleApi = useCallback((next: BoardApi | null) => setApi(next), []);
-  const handleError = useCallback((message: string) => setError(message), []);
-
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     const title = newTitle?.trim();
     if (!title) return;
     try {
-      const name = uniqueDocName(title, "excalidraw", boards.map((b) => b.name));
-      await writeDoc(projectPath, "pizarron", name, EMPTY_BOARD);
+      const name = await createDoc(projectPath, "pizarron", title);
       await reload();
       setSelected(name);
       setNewTitle(null);
@@ -72,24 +56,18 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
     }
   }
 
-  function startSending() {
-    if (!api) return;
-    const all = api.getSceneElements();
-    const selectedIds = Object.entries(api.getAppState().selectedElementIds)
-      .filter(([, isSelected]) => isSelected)
-      .map(([id]) => id);
-    const usedWholeBoard = selectedIds.length === 0;
-    // Con selección: los elementos elegidos más el texto que llevan dentro.
-    const chosen = usedWholeBoard
-      ? all
-      : all.filter((e) => selectedIds.includes(e.id) || (e.containerId && selectedIds.includes(e.containerId)));
-    const flow = elementsToFlowchart(chosen);
-    if (flow.nodeCount === 0 && flow.notes.length === 0) {
-      setError("No hay cajas ni texto que enviar. Dibuja algo primero.");
-      return;
-    }
-    setError(null);
-    setSending({ flow, usedWholeBoard });
+  function openAsPane() {
+    if (!selected) return;
+    openTerminal({
+      kind: "doc",
+      title: docTitle(selected),
+      projectPath,
+      doc: { folder: "pizarron", name: selected },
+      reuseKey: `doc:${projectPath}:pizarron:${selected}`,
+      maximize: true,
+    });
+    // El mismo pizarrón no puede estar abierto dos veces: se pisarían al guardar.
+    setSelected(null);
   }
 
   if (initialized === null) return <div className="p-5 text-sm text-stone-500">{error ?? "Cargando…"}</div>;
@@ -125,6 +103,7 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
             </form>
           )}
         </div>
+        {error && <p className="px-2 pb-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {boards.length === 0 && <p className="px-3 py-2 text-xs text-stone-500">Nada todavía.</p>}
           {boards.map((board) => (
@@ -146,62 +125,36 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {selected && (
-          <div className="flex shrink-0 items-center gap-2 border-b border-stone-300 px-2 py-1 dark:border-stone-700">
-            <button
-              className={buttonPrimary}
-              disabled={!api}
-              title="Convierte las cajas y flechas seleccionadas (o todo el pizarrón) en una idea para Claude"
-              onClick={startSending}
-            >
-              ✳ Enviar a Claude
-            </button>
-            <span className="min-w-0 flex-1 truncate text-[11px] text-stone-500">
-              .planner/pizarron/{selected} · se guarda solo
-            </span>
-            {confirmDelete ? (
-              <button className={buttonDanger} onClick={handleDelete}>
-                ¿Seguro? Borrar
-              </button>
-            ) : (
-              <button className={buttonDanger} onClick={() => setConfirmDelete(true)}>
-                Borrar
-              </button>
-            )}
+      <div className="min-w-0 flex-1">
+        {selected ? (
+          <BoardPanel
+            // "key" recrea el lienzo al cambiar de pizarrón.
+            key={selected}
+            projectPath={projectPath}
+            name={selected}
+            actions={
+              <>
+                <button className={button} title="Abre este pizarrón como panel del escritorio" onClick={openAsPane}>
+                  ▦ Como panel
+                </button>
+                {confirmDelete ? (
+                  <button className={buttonDanger} onClick={handleDelete}>
+                    ¿Seguro? Borrar
+                  </button>
+                ) : (
+                  <button className={buttonDanger} onClick={() => setConfirmDelete(true)}>
+                    Borrar
+                  </button>
+                )}
+              </>
+            }
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-xs text-stone-500">
+            Elige un pizarrón de la lista o crea uno nuevo.
           </div>
         )}
-        {error && <p className="shrink-0 px-2 py-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
-
-        <div className="min-h-0 flex-1">
-          {selected ? (
-            <Suspense fallback={<p className="p-3 text-xs text-stone-500">Cargando Excalidraw…</p>}>
-              <Board
-                // "key" recrea el lienzo al cambiar de pizarrón.
-                key={selected}
-                projectPath={projectPath}
-                name={selected}
-                onApi={handleApi}
-                onError={handleError}
-              />
-            </Suspense>
-          ) : (
-            <div className="flex h-full items-center justify-center text-xs text-stone-500">
-              Elige un pizarrón de la lista o crea uno nuevo.
-            </div>
-          )}
-        </div>
       </div>
-
-      {sending && selected && (
-        <SendToClaudeDialog
-          projectPath={projectPath}
-          defaultTitle={docTitle(selected)}
-          flow={sending.flow}
-          usedWholeBoard={sending.usedWholeBoard}
-          onClose={() => setSending(null)}
-        />
-      )}
     </div>
   );
 }

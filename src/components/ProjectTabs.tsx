@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ProjectEntry } from "../lib/config";
+import { newDocContent } from "../lib/docs";
 import { PROJECT_TABS, type ProjectTabId } from "../lib/views";
 import ClaudeTab from "./claude/ClaudeTab";
 import Placeholder from "./Placeholder";
@@ -15,9 +16,8 @@ const NOTE_FOLDERS: DocFolderOption[] = [
 ];
 const DIAGRAM_FOLDERS: DocFolderOption[] = [{ id: "diagramas", label: "Diagramas" }];
 
-const noteTemplate = (title: string) => `# ${title}\n\n`;
-const diagramTemplate = (title: string) =>
-  `# ${title}\n\n\`\`\`mermaid\nflowchart TD\n  A["Inicio"] --> B["Siguiente paso"]\n\`\`\`\n`;
+const noteTemplate = (title: string) => newDocContent("notas", title);
+const diagramTemplate = (title: string) => newDocContent("diagramas", title);
 
 interface Props {
   project: ProjectEntry;
@@ -28,12 +28,29 @@ interface Props {
   compact: boolean;
   /** Se llama al elegir una pestaña en modo compacto, para volver a mostrar el contenido. */
   onRestore: () => void;
+  /** Vuelve al escritorio de paneles. */
+  onDesktop: () => void;
 }
 
 /** Área de un proyecto: encabezado, barra de pestañas y contenido de la pestaña activa. */
-export default function ProjectTabs({ project, compact, onRestore }: Props) {
+export default function ProjectTabs({ project, compact, onRestore, onDesktop }: Props) {
   const [activeTab, setActiveTab] = useState<ProjectTabId>("tasks");
   const current = PROJECT_TABS.find((t) => t.id === activeTab) ?? PROJECT_TABS[0];
+
+  const desktopButton = (
+    <button
+      key="desktop"
+      title="Escritorio: terminales, Claude, notas, diagramas y pizarrones en paneles"
+      onClick={onDesktop}
+      className={`${compact ? "" : "-mb-px"} shrink-0 border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
+        compact
+          ? "border-orange-700 font-bold text-orange-800 dark:text-orange-400"
+          : "border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+      }`}
+    >
+      ▦ Escritorio
+    </button>
+  );
 
   const tabButtons = PROJECT_TABS.map((tab) => (
     <button
@@ -59,7 +76,10 @@ export default function ProjectTabs({ project, compact, onRestore }: Props) {
         <span className="shrink-0 text-sm font-bold text-stone-900 dark:text-stone-100" title={project.path}>
           {project.name}
         </span>
-        <div className="flex min-w-0 gap-0.5 overflow-hidden">{tabButtons}</div>
+        <div className="flex min-w-0 gap-0.5 overflow-hidden">
+          {desktopButton}
+          {tabButtons}
+        </div>
       </div>
     );
   }
@@ -71,7 +91,10 @@ export default function ProjectTabs({ project, compact, onRestore }: Props) {
         <p className="truncate text-[11px] text-stone-500">{project.path}</p>
       </header>
 
-      <div className="mt-2 flex gap-0.5 border-b border-stone-300 px-3 dark:border-stone-700">{tabButtons}</div>
+      <div className="mt-2 flex gap-0.5 border-b border-stone-300 px-3 dark:border-stone-700">
+        {desktopButton}
+        {tabButtons}
+      </div>
 
       <div className="min-h-0 flex-1">
         {activeTab === "tasks" ? (

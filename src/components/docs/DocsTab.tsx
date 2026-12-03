@@ -149,6 +149,8 @@ export default function DocsTab({ projectPath, folders, template, allowMermaidIm
       doc: { folder, name: selected },
       // Si el documento ya está abierto como panel, se enfoca en vez de duplicarse.
       reuseKey: `doc:${projectPath}:${folder}:${selected}`,
+      docMode: "both",
+      maximize: true,
     });
   }
 

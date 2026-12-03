@@ -13,6 +13,8 @@ export interface OpenTerminalOptions {
   kind: PaneKind;
   /** Documento que muestra el panel (solo en "doc"). */
   doc?: { folder: DocFolder; name: string };
+  /** Vista inicial de un documento Markdown: editor, vista previa o ambos. */
+  docMode?: "edit" | "both" | "preview";
   /** Si ya hay un panel con esta clave, se enfoca en vez de abrir otro. */
   reuseKey?: string;
   title: string;
@@ -65,7 +67,8 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     terminals: [],
     layout: null,
     activeId: null,
-    maximized: false,
+    // El escritorio (paneles a pantalla completa) es la vista por defecto de un proyecto.
+    maximized: true,
   });
 
   const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
@@ -96,8 +99,7 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const terminals = prev.terminals.filter((t) => t.id !== id);
       return {
-        // Sin terminales no tiene sentido seguir maximizado.
-        maximized: prev.maximized && terminals.length > 0,
+        ...prev,
         terminals,
         layout: removeLeaf(prev.layout, id),
         activeId: prev.activeId === id ? (terminals[terminals.length - 1]?.id ?? null) : prev.activeId,

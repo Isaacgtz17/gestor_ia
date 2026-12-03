@@ -27,8 +27,6 @@ export default function App() {
 
 function AppShell() {
   const { terminals, maximized, setMaximized } = useTerminals();
-  // Con las terminales maximizadas el contenido se reduce a una barra compacta.
-  const compact = maximized && terminals.length > 0;
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<ActiveView>({ kind: "global", id: "week" });
@@ -102,6 +100,9 @@ function AppShell() {
   const activeProject = activePath ? config.projects.find((p) => p.path === activePath) : undefined;
   const activeGlobal =
     active.kind === "global" ? GLOBAL_VIEWS.find((v) => v.id === active.id) : undefined;
+  // Modo escritorio: los paneles ocupan toda el área y el proyecto se reduce a una barra
+  // compacta. En un proyecto se muestra aunque esté vacío; en una vista global, solo si hay paneles.
+  const compact = maximized && (!!activeProject || terminals.length > 0);
 
   return (
     <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
@@ -111,8 +112,8 @@ function AppShell() {
         theme={config.theme}
         onSelect={(view) => {
           setActive(view);
-          // Las vistas globales no tienen barra compacta: se restaura para poder verlas.
-          if (view.kind === "global") setMaximized(false);
+          // Un proyecto se abre en su escritorio; las vistas globales necesitan toda el área.
+          setMaximized(view.kind === "project");
         }}
         onToggleTheme={toggleTheme}
         onAddFolder={addFolder}
@@ -134,6 +135,7 @@ function AppShell() {
               project={activeProject}
               compact={compact}
               onRestore={() => setMaximized(false)}
+              onDesktop={() => setMaximized(true)}
             />
           ) : compact ? null : activeGlobal?.id === "progress" ? (
             <ProgressView
@@ -144,7 +146,11 @@ function AppShell() {
             <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
           )}
         </div>
-        <TerminalDock projectPath={activeProject?.path ?? null} projectName={activeProject?.name ?? null} />
+        <TerminalDock
+          projectPath={activeProject?.path ?? null}
+          projectName={activeProject?.name ?? null}
+          fill={compact}
+        />
       </main>
     </div>
   );

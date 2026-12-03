@@ -1,8 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { readDoc, writeDoc, type DocFolder } from "../../lib/docs";
-import CodeEditor from "./CodeEditor";
+import CodeEditor, { type CodeEditorHandle } from "./CodeEditor";
 import MarkdownPreview from "./MarkdownPreview";
+import MarkdownToolbar from "./MarkdownToolbar";
 
 /** Qué se muestra: solo el editor, editor + vista previa, o solo la vista previa. */
 type ViewMode = "edit" | "both" | "preview";
@@ -41,6 +42,7 @@ export default function DocEditor({ projectPath, folder, name, actions, initialM
   /** Texto actual del editor (para guardar al salir). */
   const contentRef = useRef<string | null>(null);
   const timerRef = useRef<number | undefined>(undefined);
+  const editorRef = useRef<CodeEditorHandle>(null);
 
   const save = useCallback(async () => {
     window.clearTimeout(timerRef.current);
@@ -134,13 +136,15 @@ export default function DocEditor({ projectPath, folder, name, actions, initialM
 
       {error && <p className="shrink-0 px-2 py-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
 
+      {content !== null && mode !== "preview" && <MarkdownToolbar editor={editorRef} />}
+
       {content === null ? (
         !error && <p className="p-3 text-xs text-stone-500">Cargando…</p>
       ) : (
         <div className="flex min-h-0 flex-1">
           {mode !== "preview" && (
             <div className="min-w-0 flex-1">
-              <CodeEditor value={content} onChange={handleChange} />
+              <CodeEditor ref={editorRef} value={content} onChange={handleChange} />
             </div>
           )}
           {mode !== "edit" && (

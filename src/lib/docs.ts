@@ -49,6 +49,34 @@ export function uniqueDocName(title: string, extension: string, existing: string
   return name;
 }
 
+/** Extensión de los archivos de cada carpeta. */
+export function docExtension(folder: DocFolder): "md" | "excalidraw" {
+  return folder === "pizarron" ? "excalidraw" : "md";
+}
+
+/** Contenido inicial de un documento nuevo, según su carpeta. */
+export function newDocContent(folder: DocFolder, title: string): string {
+  if (folder === "pizarron") {
+    return JSON.stringify(
+      { type: "excalidraw", version: 2, source: "planner", elements: [], appState: {}, files: {} },
+      null,
+      2,
+    );
+  }
+  if (folder === "diagramas") {
+    return `# ${title}\n\n\`\`\`mermaid\nflowchart TD\n  A["Inicio"] --> B["Siguiente paso"]\n\`\`\`\n`;
+  }
+  return `# ${title}\n\n`;
+}
+
+/** Crea un documento nuevo con nombre libre y devuelve el nombre del archivo. */
+export async function createDoc(projectPath: string, folder: DocFolder, title: string): Promise<string> {
+  const existing = await listDocs(projectPath, folder);
+  const name = uniqueDocName(title, docExtension(folder), existing.map((d) => d.name));
+  await writeDoc(projectPath, folder, name, newDocContent(folder, title));
+  return name;
+}
+
 /** Nombre para mostrar: sin extensión. */
 export function docTitle(name: string): string {
   return name.replace(/\.(md|excalidraw)$/i, "");
