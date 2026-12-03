@@ -1,6 +1,7 @@
 mod claude_projects;
 mod config;
 mod conversations;
+mod docs;
 mod milestones;
 mod overview;
 mod project;
@@ -29,6 +30,11 @@ pub fn run() {
             sessions::list_sessions,
             conversations::list_conversations,
             conversations::save_conversation,
+            docs::list_docs,
+            docs::read_doc,
+            docs::write_doc,
+            docs::delete_doc,
+            docs::read_external_text,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

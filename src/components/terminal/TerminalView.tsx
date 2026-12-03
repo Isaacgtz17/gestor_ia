@@ -8,6 +8,7 @@ import {
   ptyResize,
   ptySpawn,
   ptyWrite,
+  registerTerminalSender,
   type PtyOutput,
   type TerminalTab,
 } from "../../lib/terminals";
@@ -82,7 +83,7 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       try {
         await ptySpawn({
           id: ptyId,
-          kind: terminal.kind,
+          kind: terminal.kind === "claude" ? "claude" : "shell",
           cwd: terminal.projectPath,
           args: terminal.args ?? [],
           cols: term.cols,
@@ -97,6 +98,10 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
 
     const dataSubscription = term.onData((data) => {
       if (spawned) ptyWrite(ptyId, data).catch(() => {});
+    });
+    // Permite que otras partes de la app (p. ej. "Enviar a Claude") escriban en esta terminal.
+    const unregisterSender = registerTerminalSender(terminal.id, (text) => {
+      if (spawned) ptyWrite(ptyId, text).catch(() => {});
     });
 
     // Copiar y pegar como en una terminal de Windows.
@@ -120,6 +125,7 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       window.clearTimeout(startTimer);
       resizeObserver.disconnect();
       dataSubscription.dispose();
+      unregisterSender();
       unlisteners.forEach((promise) => promise.then((stop) => stop()));
       if (spawned) ptyKill(ptyId).catch(() => {});
       term.dispose();

@@ -1,12 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import type { DocFolder } from "./docs";
 import { insertLeaf, removeLeaf, setRatio, type LayoutNode, type SplitDirection } from "./layout";
 
 /** "claude" = sesión de Claude Code; "shell" = PowerShell normal (comandos, ssh, git…). */
 export type TerminalKind = "claude" | "shell";
 
+/** Un panel del mosaico puede ser una terminal o un documento (nota, diagrama, idea). */
+export type PaneKind = TerminalKind | "doc";
+
 export interface OpenTerminalOptions {
-  kind: TerminalKind;
+  kind: PaneKind;
+  /** Documento que muestra el panel (solo en "doc"). */
+  doc?: { folder: DocFolder; name: string };
+  /** Si ya hay un panel con esta clave, se enfoca en vez de abrir otro. */
+  reuseKey?: string;
   title: string;
   /** Carpeta de trabajo. `null` = carpeta del usuario. */
   projectPath: string | null;
@@ -63,9 +71,11 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
   const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
     const id = `term-${nextTerminalNumber++}`;
     setState((prev) => {
-      const existing = options.sessionId
-        ? prev.terminals.find((t) => t.sessionId === options.sessionId)
-        : undefined;
+      const existing = prev.terminals.find(
+        (t) =>
+          (options.sessionId && t.sessionId === options.sessionId) ||
+          (options.reuseKey && t.reuseKey === options.reuseKey),
+      );
       const maximized = prev.maximized || !!options.maximize;
       if (existing) return { ...prev, activeId: existing.id, maximized };
       return {
@@ -118,6 +128,28 @@ export function useTerminals(): TerminalsContextValue {
   const value = useContext(TerminalsContext);
   if (!value) throw new Error("useTerminals debe usarse dentro de TerminalsProvider");
   return value;
+}
+
+// ---- Enviar texto a una terminal abierta ----
+
+const senders = new Map<string, (text: string) => void>();
+
+/** Cada terminal registra aquí cómo escribirle. Devuelve la función para darse de baja. */
+export function registerTerminalSender(terminalId: string, send: (text: string) => void): () => void {
+  senders.set(terminalId, send);
+  return () => {
+    if (senders.get(terminalId) === send) senders.delete(terminalId);
+  };
+}
+
+/** Escribe un mensaje en una terminal abierta y lo envía con Enter. */
+export function sendToTerminal(terminalId: string, message: string): boolean {
+  const send = senders.get(terminalId);
+  if (!send) return false;
+  send(message);
+  // El Enter va aparte y un instante después, para que no se tome como parte del texto pegado.
+  window.setTimeout(() => send("\r"), 150);
+  return true;
 }
 
 // ---- Comandos del PTY (ver src-tauri/src/pty.rs) ----

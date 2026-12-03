@@ -5,6 +5,19 @@ import ClaudeTab from "./claude/ClaudeTab";
 import Placeholder from "./Placeholder";
 import TasksTab from "./tasks/TasksTab";
 import TimelineTab from "./timeline/TimelineTab";
+import DocsTab, { type DocFolderOption } from "./docs/DocsTab";
+import WhiteboardTab from "./whiteboard/WhiteboardTab";
+
+// Notas muestra también las ideas enviadas desde el pizarrón.
+const NOTE_FOLDERS: DocFolderOption[] = [
+  { id: "notas", label: "Notas" },
+  { id: "ideas", label: "Ideas" },
+];
+const DIAGRAM_FOLDERS: DocFolderOption[] = [{ id: "diagramas", label: "Diagramas" }];
+
+const noteTemplate = (title: string) => `# ${title}\n\n`;
+const diagramTemplate = (title: string) =>
+  `# ${title}\n\n\`\`\`mermaid\nflowchart TD\n  A["Inicio"] --> B["Siguiente paso"]\n\`\`\`\n`;
 
 interface Props {
   project: ProjectEntry;
@@ -30,7 +43,7 @@ export default function ProjectTabs({ project, compact, onRestore }: Props) {
         setActiveTab(tab.id);
         if (compact) onRestore();
       }}
-      className={`-mb-px border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
+      className={`${compact ? "" : "-mb-px"} shrink-0 border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
         tab.id === activeTab && !compact
           ? "border-orange-700 font-bold text-orange-800 dark:text-orange-400"
           : "border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
@@ -46,7 +59,7 @@ export default function ProjectTabs({ project, compact, onRestore }: Props) {
         <span className="shrink-0 text-sm font-bold text-stone-900 dark:text-stone-100" title={project.path}>
           {project.name}
         </span>
-        <div className="flex min-w-0 gap-0.5 overflow-x-auto">{tabButtons}</div>
+        <div className="flex min-w-0 gap-0.5 overflow-hidden">{tabButtons}</div>
       </div>
     );
   }
@@ -67,6 +80,18 @@ export default function ProjectTabs({ project, compact, onRestore }: Props) {
           <TimelineTab projectPath={project.path} />
         ) : activeTab === "claude" ? (
           <ClaudeTab projectPath={project.path} projectName={project.name} />
+        ) : activeTab === "notes" ? (
+          <DocsTab key="notes" projectPath={project.path} folders={NOTE_FOLDERS} template={noteTemplate} />
+        ) : activeTab === "diagrams" ? (
+          <DocsTab
+            key="diagrams"
+            projectPath={project.path}
+            folders={DIAGRAM_FOLDERS}
+            template={diagramTemplate}
+            allowMermaidImport
+          />
+        ) : activeTab === "whiteboard" ? (
+          <WhiteboardTab projectPath={project.path} />
         ) : (
           <Placeholder title={current.label} stage={current.stage} />
         )}

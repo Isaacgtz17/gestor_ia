@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
 import { useTerminals, type TerminalKind, type TerminalTab } from "../../lib/terminals";
+import DocEditor from "../docs/DocEditor";
 import TerminalView from "./TerminalView";
+
+/** Símbolo que identifica el tipo de panel en pestañas y encabezados. */
+function paneIcon(kind: TerminalTab["kind"]): string {
+  return kind === "claude" ? "✳ " : kind === "doc" ? "▤ " : "› ";
+}
 
 const MIN_HEIGHT = 120;
 const HEIGHT_KEY = "planner.terminalHeight";
@@ -149,11 +155,15 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
   function open(kind: TerminalKind, path: string | null, beside?: string, direction?: SplitDirection) {
     const name = folderName(path) ?? projectName;
     if (kind === "claude" && !path) return;
+    // Las sesiones de Claude nacen con id propio, para poder vincularlas a tareas e ideas.
+    const sessionId = kind === "claude" ? crypto.randomUUID() : undefined;
     openTerminal(
       {
         kind,
         title: kind === "claude" ? `Claude ${name ?? ""}`.trim() : name ? `PS ${name}` : "PowerShell",
         projectPath: path,
+        sessionId,
+        args: sessionId ? ["--session-id", sessionId] : undefined,
       },
       { besideId: beside, direction },
     );
@@ -206,11 +216,11 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
                   setCollapsed(false);
                 }}
               >
-                {t.kind === "claude" ? "✳ " : "› "}
+                {paneIcon(t.kind)}
                 {t.title}
               </button>
               <button
-                title="Cerrar terminal (termina el proceso)"
+                title="Cerrar panel (si es una terminal, termina su proceso)"
                 className="px-2 py-1 text-xs hover:text-red-400"
                 onClick={() => closeTerminal(t.id)}
               >
@@ -301,7 +311,7 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
                   }`}
                 >
                   <span className="min-w-0 flex-1 truncate px-2 py-0.5">
-                    {t.kind === "claude" ? "✳ " : "› "}
+                    {paneIcon(t.kind)}
                     {t.title}
                   </span>
                   <button title="Cerrar terminal" className="px-2 hover:text-red-400" onClick={() => closeTerminal(t.id)}>
@@ -310,7 +320,16 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
                 </div>
               )}
               <div className="relative min-h-0 flex-1">
-                <TerminalView terminal={t} visible={paneVisible} focused={t.id === activeId} />
+                {t.kind === "doc" && t.doc && t.projectPath ? (
+                  <DocEditor
+                    projectPath={t.projectPath}
+                    folder={t.doc.folder}
+                    name={t.doc.name}
+                    initialMode="preview"
+                  />
+                ) : (
+                  <TerminalView terminal={t} visible={paneVisible} focused={t.id === activeId} />
+                )}
               </div>
             </div>
           );
