@@ -86,6 +86,7 @@ pub fn run() {
             project::ignore_agent_worktrees,
             git::git_overview,
             git::git_pull_requests,
+            git::git_commit_files,
             tasks::list_tasks,
             tasks::save_task,
             tasks::delete_task,

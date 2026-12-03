@@ -73,18 +73,50 @@ pub fn init_planner(project_path: String) -> Result<(), String> {
 /// Línea que hace que git ignore las copias de trabajo de los agentes aislados.
 const WORKTREES_IGNORE: &str = ".claude/worktrees/";
 
-/// Devuelve el contenido de `.git/info/exclude` con la línea de las copias, o `None` si ya estaba.
-fn with_worktrees_ignored(existing: &str) -> Option<String> {
-    if existing.lines().any(|line| line.trim() == WORKTREES_IGNORE) {
+/// Lo que git no debe ver nunca en un proyecto: los datos de la app (los reportes y las
+/// conversaciones citan lo que le escribes a Claude) y los archivos `.env` con credenciales.
+const PRIVATE_IGNORE: [&str; 4] = [".planner/", ".env", ".env.*", "!.env.example"];
+
+/// Devuelve el contenido de `.git/info/exclude` con las líneas que falten, o `None` si ya
+/// estaban todas.
+fn with_lines_ignored(existing: &str, lines: &[&str]) -> Option<String> {
+    let missing: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|wanted| !existing.lines().any(|line| line.trim() == *wanted))
+        .collect();
+    if missing.is_empty() {
         return None;
     }
     let mut text = existing.to_string();
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(WORKTREES_IGNORE);
-    text.push('\n');
+    for line in missing {
+        text.push_str(line);
+        text.push('\n');
+    }
     Some(text)
+}
+
+fn with_worktrees_ignored(existing: &str) -> Option<String> {
+    with_lines_ignored(existing, &[WORKTREES_IGNORE])
+}
+
+/// Al abrir un proyecto: anota en `.git/info/exclude` (solo local, no se versiona ni cambia el
+/// `.gitignore` del equipo) que git ignore `.planner/` y los `.env`. No afecta a lo que ya
+/// esté confirmado: eso lo avisa la pestaña Git. Sin git, o si falla, no pasa nada.
+pub fn ignore_private_files(project_path: &str) {
+    let git = Path::new(project_path).join(".git");
+    if !git.is_dir() {
+        return;
+    }
+    let exclude = git.join("info").join("exclude");
+    let existing = fs::read_to_string(&exclude).unwrap_or_default();
+    if let Some(text) = with_lines_ignored(&existing, &PRIVATE_IGNORE) {
+        let _ = fs::create_dir_all(git.join("info"));
+        let _ = write_atomic(&exclude, text.as_bytes());
+    }
 }
 
 /// Antes de abrir un agente aislado: anota en `.git/info/exclude` (solo local, no se versiona)
@@ -137,6 +169,13 @@ mod tests {
         let hitos = fs::read_to_string(root.join(".planner/hitos.json")).unwrap();
         assert!(hitos.contains("H-01"));
         assert!(project_info(path).initialized);
+    }
+
+    #[test]
+    fn private_lines_are_added_only_when_missing() {
+        let text = with_lines_ignored(".env\n", &PRIVATE_IGNORE).unwrap();
+        assert_eq!(text, ".env\n.planner/\n.env.*\n!.env.example\n");
+        assert!(with_lines_ignored(&text, &PRIVATE_IGNORE).is_none());
     }
 
     #[test]
