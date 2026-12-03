@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import type { ProjectEntry } from "../lib/config";
 import { projectsSnapshot, type ProjectSnapshot } from "../lib/overview";
 import { compareTasks, isOverdue, toIsoDate, todayIso, type Task } from "../lib/tasks";
-import { entryMinutes, formatMinutes, projectsTime, useActiveTimer, type ProjectTime } from "../lib/time";
+import {
+  entryMinutes,
+  formatMinutes,
+  projectsTime,
+  unionMinutes,
+  useActiveTimer,
+  type ProjectTime,
+} from "../lib/time";
 import { button } from "../lib/ui";
 
 interface Props {
@@ -86,7 +93,14 @@ export default function WeekView({ projects, onOpenProject }: Props) {
       .flatMap((t) => t.records)
       .filter((r) => r.inicio.slice(0, 10) === day)
       .reduce((sum, r) => sum + entryMinutes(r), 0);
+  /** Tiempo automático (sesiones de Claude Code) de un día, sumando todos los proyectos. */
+  const autoMinutesOn = (day: string) =>
+    times.reduce(
+      (sum, t) => sum + unionMinutes(t.activity.filter((block) => block.inicio.slice(0, 10) === day)),
+      0,
+    );
   const weekMinutes = days.reduce((sum, day) => sum + minutesOn(day), 0);
+  const weekAutoMinutes = days.reduce((sum, day) => sum + autoMinutesOn(day), 0);
 
   const taskRow = (task: Task, path: string, extra?: string) => (
     <button
@@ -122,7 +136,8 @@ export default function WeekView({ projects, onOpenProject }: Props) {
           {from} a {to}
         </span>
         <span className="ml-auto text-xs text-stone-500">
-          Tiempo registrado: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(weekMinutes)}</b>
+          Con Claude: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(weekAutoMinutes)}</b>
+          {weekMinutes > 0 && <> · manual: {formatMinutes(weekMinutes)}</>}
         </span>
         <button className={button} onClick={reload}>
           Actualizar
@@ -146,6 +161,7 @@ export default function WeekView({ projects, onOpenProject }: Props) {
             .filter(({ task }) => isOnDay(task, day) && !isOverdue(task))
             .sort((a, b) => compareTasks(a.task, b.task));
           const minutes = minutesOn(day);
+          const autoMinutes = autoMinutesOn(day);
           const isToday = day === today;
           return (
             <section
@@ -155,6 +171,7 @@ export default function WeekView({ projects, onOpenProject }: Props) {
               }`}
             >
               <header
+                title="✳ tiempo automático con Claude Code · ⏱ tiempo manual o de cronómetro"
                 className={`shrink-0 border-b px-2 py-1 ${
                   isToday
                     ? "border-orange-600 bg-orange-700 text-white"
@@ -166,7 +183,10 @@ export default function WeekView({ projects, onOpenProject }: Props) {
                   {isToday ? " · hoy" : ""}
                 </p>
                 <p className={`text-[11px] ${isToday ? "text-orange-100" : "text-stone-500"}`}>
-                  {dayTasks.length} tareas · {minutes > 0 ? formatMinutes(minutes) : "sin tiempo"}
+                  {dayTasks.length} tareas
+                  {autoMinutes > 0 ? ` · ✳ ${formatMinutes(autoMinutes)}` : ""}
+                  {minutes > 0 ? ` · ⏱ ${formatMinutes(minutes)}` : ""}
+                  {autoMinutes + minutes === 0 ? " · sin tiempo" : ""}
                 </p>
               </header>
               <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-stone-100 p-1.5 dark:bg-stone-900/40">

@@ -18,6 +18,52 @@ use std::time::SystemTime;
 /// Largo máximo del título tomado del primer mensaje.
 const TITLE_MAX_CHARS: usize = 100;
 
+/// Pausa máxima (minutos) entre dos mensajes para considerarlos parte del mismo rato de trabajo.
+const ACTIVITY_GAP_MINUTES: i64 = 10;
+/// Minutos que se suman al final de cada rato (leer la última respuesta también es trabajo).
+const ACTIVITY_PAD_MINUTES: i64 = 1;
+const LOCAL_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
+
+/// Rato de trabajo continuo en una sesión, deducido de las horas de sus mensajes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityBlock {
+    pub session_id: String,
+    /// Fecha y hora local: AAAA-MM-DDTHH:MM:SS
+    pub inicio: String,
+    pub fin: String,
+}
+
+/// Sesión leída: sus datos generales y sus ratos de actividad.
+#[derive(Debug, Clone)]
+struct ParsedSession {
+    info: SessionInfo,
+    blocks: Vec<ActivityBlock>,
+}
+
+/// Agrupa las horas de los mensajes en ratos de trabajo: un hueco mayor a
+/// ACTIVITY_GAP_MINUTES cierra el rato actual y empieza otro.
+fn activity_blocks(session_id: &str, mut times: Vec<chrono::NaiveDateTime>) -> Vec<ActivityBlock> {
+    times.sort();
+    let gap = chrono::Duration::minutes(ACTIVITY_GAP_MINUTES);
+    let pad = chrono::Duration::minutes(ACTIVITY_PAD_MINUTES);
+    let mut ranges: Vec<(chrono::NaiveDateTime, chrono::NaiveDateTime)> = Vec::new();
+    for time in times {
+        match ranges.last_mut() {
+            Some((_, end)) if time - *end <= gap => *end = time,
+            _ => ranges.push((time, time)),
+        }
+    }
+    ranges
+        .into_iter()
+        .map(|(start, end)| ActivityBlock {
+            session_id: session_id.to_string(),
+            inicio: start.format(LOCAL_FORMAT).to_string(),
+            fin: (end + pad).format(LOCAL_FORMAT).to_string(),
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
@@ -84,7 +130,7 @@ fn shorten(text: &str) -> String {
     format!("{cut}…")
 }
 
-fn parse_session(path: &Path) -> Option<SessionInfo> {
+fn parse_session(path: &Path) -> Option<ParsedSession> {
     let session_id = path.file_stem()?.to_string_lossy().to_string();
     let file = fs::File::open(path).ok()?;
 
@@ -95,6 +141,7 @@ fn parse_session(path: &Path) -> Option<SessionInfo> {
     let mut last_activity: Option<String> = None;
     let mut git_branch: Option<String> = None;
     let mut message_count = 0u32;
+    let mut times: Vec<chrono::NaiveDateTime> = Vec::new();
 
     for line in BufReader::new(file).split(b'\n') {
         // Un error de lectura corta el archivo aquí, pero se conserva lo ya leído.
@@ -105,6 +152,10 @@ fn parse_session(path: &Path) -> Option<SessionInfo> {
         };
 
         if let Some(ts) = text_of(&entry.timestamp) {
+            // Las horas vienen en UTC; se pasan a hora local para agruparlas por día.
+            if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(ts) {
+                times.push(parsed.with_timezone(&chrono::Local).naive_local());
+            }
             if last_activity.as_deref().is_none_or(|prev| ts > prev) {
                 last_activity = Some(ts.to_string());
             }
@@ -151,7 +202,8 @@ fn parse_session(path: &Path) -> Option<SessionInfo> {
             .ok()
             .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339());
     }
-    Some(SessionInfo {
+    let blocks = activity_blocks(&session_id, times);
+    let info = SessionInfo {
         session_id,
         title: custom_title
             .or(ai_title)
@@ -161,17 +213,18 @@ fn parse_session(path: &Path) -> Option<SessionInfo> {
         last_activity,
         message_count,
         git_branch,
-    })
+    };
+    Some(ParsedSession { info, blocks })
 }
 
 type CacheKey = (SystemTime, u64);
 
 /// Resultado por archivo, válido mientras no cambien su fecha y tamaño.
 /// Evita releer sesiones de varios MB cada vez que se abre la pestaña.
-static CACHE: LazyLock<Mutex<HashMap<PathBuf, (CacheKey, Option<SessionInfo>)>>> =
+static CACHE: LazyLock<Mutex<HashMap<PathBuf, (CacheKey, Option<ParsedSession>)>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn cached_session(path: &Path) -> Option<SessionInfo> {
+fn cached_session(path: &Path) -> Option<ParsedSession> {
     let meta = fs::metadata(path).ok()?;
     let key = (meta.modified().ok()?, meta.len());
     if let Ok(cache) = CACHE.lock() {
@@ -206,7 +259,7 @@ fn session_dirs(project_path: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-fn sessions_in(dir: &Path) -> Vec<SessionInfo> {
+fn sessions_in(dir: &Path) -> Vec<ParsedSession> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -224,10 +277,33 @@ pub fn list_sessions(project_path: String) -> Vec<SessionInfo> {
     let mut sessions: Vec<SessionInfo> = session_dirs(&project_path)
         .iter()
         .flat_map(|dir| sessions_in(dir))
+        .map(|parsed| parsed.info)
         .collect();
     sessions.sort_by(|a, b| b.last_activity.cmp(&a.last_activity));
     sessions.dedup_by(|a, b| a.session_id == b.session_id);
     sessions
+}
+
+/// Ratos de trabajo con Claude Code en el proyecto cuyo inicio cae entre dos
+/// fechas `AAAA-MM-DD` (ambas incluidas), en orden cronológico.
+pub fn activity_in_range(project_path: &str, from: &str, to: &str) -> Vec<ActivityBlock> {
+    let mut blocks: Vec<ActivityBlock> = session_dirs(project_path)
+        .iter()
+        .flat_map(|dir| sessions_in(dir))
+        .flat_map(|parsed| parsed.blocks)
+        .filter(|block| {
+            let day = block.inicio.get(..10).unwrap_or("");
+            day >= from && day <= to
+        })
+        .collect();
+    blocks.sort_by(|a, b| a.inicio.cmp(&b.inicio));
+    blocks
+}
+
+/// Tiempo automático: ratos de trabajo deducidos de las sesiones de Claude Code.
+#[tauri::command]
+pub fn session_activity(project_path: String, from: String, to: String) -> Vec<ActivityBlock> {
+    activity_in_range(&project_path, &from, &to)
 }
 
 #[cfg(test)]
@@ -256,7 +332,7 @@ mod tests {
                 r#"{"type":"user","timestamp":12345,"message":{"content":"segundo mensaje"}}"#,
             ],
         );
-        let info = parse_session(&path).unwrap();
+        let info = parse_session(&path).unwrap().info;
         assert_eq!(info.session_id, "aaa");
         assert_eq!(info.title, "Arregla el login con Google");
         // 2 del usuario + 1 del asistente; ni el meta ni el resultado de herramienta cuentan.
@@ -275,9 +351,30 @@ mod tests {
                 r#"{"type":"ai-title","aiTitle":"Título final"}"#,
             ],
         );
-        assert_eq!(parse_session(&titled).unwrap().title, "Título final");
+        assert_eq!(parse_session(&titled).unwrap().info.title, "Título final");
 
         let empty = write_session("ccc.jsonl", &[r#"{"type":"mode","mode":"x"}"#]);
         assert!(parse_session(&empty).is_none());
+    }
+    #[test]
+    fn groups_messages_into_work_blocks() {
+        let at = |text: &str| chrono::NaiveDateTime::parse_from_str(text, LOCAL_FORMAT).unwrap();
+        // Tres mensajes seguidos, una pausa de 40 minutos y dos mensajes más (desordenados a propósito).
+        let blocks = activity_blocks(
+            "s1",
+            vec![
+                at("2026-12-03T10:05:00"),
+                at("2026-12-03T09:00:00"),
+                at("2026-12-03T09:08:00"),
+                at("2026-12-03T09:15:00"),
+                at("2026-12-03T10:00:00"),
+            ],
+        );
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0].inicio, "2026-12-03T09:00:00");
+        assert_eq!(blocks[0].fin, "2026-12-03T09:16:00"); // último mensaje + 1 minuto
+        assert_eq!(blocks[1].inicio, "2026-12-03T10:00:00");
+        assert_eq!(blocks[1].fin, "2026-12-03T10:06:00");
+        assert!(activity_blocks("s1", Vec::new()).is_empty());
     }
 }

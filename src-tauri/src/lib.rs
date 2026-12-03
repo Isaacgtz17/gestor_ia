@@ -38,6 +38,7 @@ pub fn run() {
             time::start_timer,
             time::stop_timer,
             sessions::list_sessions,
+            sessions::session_activity,
             conversations::list_conversations,
             conversations::save_conversation,
             docs::list_docs,

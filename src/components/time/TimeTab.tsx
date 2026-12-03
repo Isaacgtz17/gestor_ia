@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { listConversations, listSessions, type ConversationMeta, type SessionInfo } from "../../lib/claude";
 import { compareTasks, todayIso } from "../../lib/tasks";
 import {
   addTime,
@@ -9,10 +10,13 @@ import {
   formatMinutes,
   listTime,
   listTimeMonths,
+  sessionActivity,
   stopTimer,
+  unionMinutes,
   updateTime,
   useActiveTimer,
   useElapsedSeconds,
+  type ActivityBlock,
   type TimeEntry,
   type TimeRecord,
 } from "../../lib/time";
@@ -31,7 +35,10 @@ interface Editing {
 
 const cell = "border-b border-stone-200 px-2 py-1 text-left dark:border-stone-800";
 
-/** Pestaña Tiempo: cronómetro en marcha, totales por tarea y registros del mes (editables). */
+/**
+ * Pestaña Tiempo: tiempo automático (deducido de las sesiones de Claude Code) y, aparte,
+ * los registros manuales o de cronómetro del mes, que se pueden editar.
+ */
 export default function TimeTab({ projectPath }: { projectPath: string }) {
   const { initialized, tasks } = useProjectData(projectPath);
   const timer = useActiveTimer();
@@ -41,6 +48,9 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
   const [month, setMonth] = useState(currentMonth());
   const [months, setMonths] = useState<string[]>([]);
   const [records, setRecords] = useState<TimeRecord[]>([]);
+  const [activity, setActivity] = useState<ActivityBlock[]>([]);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [metas, setMetas] = useState<ConversationMeta[]>([]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +61,10 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
       // El mes actual siempre se ofrece, aunque todavía no tenga registros.
       setMonths([...new Set([currentMonth(), ...found])].sort().reverse());
       setRecords(await listTime(projectPath, month));
+      // Tiempo automático del mes, con los datos para saber a qué tarea pertenece cada sesión.
+      setActivity(await sessionActivity(projectPath, `${month}-01`, `${month}-31`));
+      setSessions(await listSessions(projectPath));
+      setMetas(await listConversations(projectPath).catch(() => []));
       setError(null);
     } catch (e) {
       setError(String(e));
@@ -73,6 +87,30 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
     }
     return [...totals.entries()].sort((a, b) => b[1] - a[1]);
   }, [records]);
+
+  // Tiempo automático agrupado: por la tarea vinculada a la sesión o, si no tiene, por la sesión.
+  const autoTotal = unionMinutes(activity);
+  const autoGroups = useMemo(() => {
+    const groups = new Map<string, { label: string; blocks: ActivityBlock[] }>();
+    for (const block of activity) {
+      const meta = metas.find((m) => m.sessionId === block.sessionId);
+      const taskId = meta?.tareas[0];
+      const key = taskId ? `tarea:${taskId}` : `sesion:${block.sessionId}`;
+      if (!groups.has(key)) {
+        const task = tasks.find((t) => t.id === taskId);
+        const sessionName =
+          meta?.nombre || sessions.find((s) => s.sessionId === block.sessionId)?.title || "(sesión sin título)";
+        groups.set(key, {
+          label: taskId ? `${taskId} ${task?.titulo ?? ""}` : `✳ ${sessionName}`,
+          blocks: [],
+        });
+      }
+      groups.get(key)!.blocks.push(block);
+    }
+    return [...groups.values()]
+      .map((group) => ({ label: group.label, minutes: unionMinutes(group.blocks) }))
+      .sort((a, b) => b.minutes - a.minutes);
+  }, [activity, metas, sessions, tasks]);
 
   function startEditing(record: TimeRecord | null) {
     setConfirmDelete(false);
@@ -147,7 +185,7 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
           ))}
         </select>
         <span className="text-xs text-stone-500">
-          Total del mes: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(totalMinutes)}</b>
+          Manual: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(totalMinutes)}</b>
         </span>
         {running ? (
           <span className="ml-auto flex items-center gap-2 border border-orange-600 px-2 py-1 text-xs">
@@ -165,9 +203,36 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
 
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
 
+      <section className="border border-orange-600 p-3">
+        <h2 className={label}>
+          Automático — tiempo con Claude Code en {month}:{" "}
+          <b className="text-stone-900 dark:text-stone-100">{formatMinutes(autoTotal)}</b>
+        </h2>
+        <p className="mb-2 text-[11px] text-stone-500">
+          Se calcula solo con las horas de los mensajes de cada sesión: mensajes seguidos cuentan como un rato de
+          trabajo y una pausa de más de 10 minutos lo corta. No hay que iniciar ni detener nada. Vincula una sesión
+          a una tarea (pestaña Claude) para que su tiempo aparezca con el nombre de la tarea.
+        </p>
+        {autoGroups.length === 0 && <p className="text-xs text-stone-500">Sin sesiones de Claude en este mes.</p>}
+        {autoGroups.map((group) => (
+          <div key={group.label} className="flex items-center gap-2 py-0.5 text-xs">
+            <span className="w-64 shrink-0 truncate" title={group.label}>
+              {group.label}
+            </span>
+            <span className="h-2 flex-1 bg-stone-300 dark:bg-stone-800">
+              <span
+                className="block h-full bg-orange-700"
+                style={{ width: `${autoTotal > 0 ? Math.min(100, (group.minutes / autoTotal) * 100) : 0}%` }}
+              />
+            </span>
+            <span className="w-20 shrink-0 text-right">{formatMinutes(group.minutes)}</span>
+          </div>
+        ))}
+      </section>
+
       {byTask.length > 0 && (
         <section className="border border-stone-300 p-3 dark:border-stone-700">
-          <h2 className={label}>Por tarea</h2>
+          <h2 className={label}>Manual — por tarea</h2>
           {byTask.map(([taskId, minutes]) => (
             <div key={taskId || "sin-tarea"} className="flex items-center gap-2 py-0.5 text-xs">
               <span className="w-64 shrink-0 truncate">
@@ -201,7 +266,7 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
             {sorted.length === 0 && (
               <tr>
                 <td className="px-2 py-3 text-stone-500" colSpan={6}>
-                  Sin registros en {month}.
+                  Sin registros manuales en {month}. (Opcional: sirven para trabajo fuera de Claude.)
                 </td>
               </tr>
             )}

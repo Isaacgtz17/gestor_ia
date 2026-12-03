@@ -26,9 +26,43 @@ export interface ActiveTimer {
   inicio: string;
 }
 
+/** Rato de trabajo deducido automáticamente de los mensajes de una sesión de Claude Code. */
+export interface ActivityBlock {
+  sessionId: string;
+  inicio: string;
+  fin: string;
+}
+
 export interface ProjectTime {
   path: string;
+  /** Tiempo registrado a mano o con el cronómetro. */
   records: TimeRecord[];
+  /** Tiempo automático de sesiones de Claude Code. */
+  activity: ActivityBlock[];
+}
+
+/** Tiempo automático del proyecto entre dos fechas AAAA-MM-DD (incluidas). */
+export function sessionActivity(projectPath: string, from: string, to: string): Promise<ActivityBlock[]> {
+  return invoke("session_activity", { projectPath, from, to });
+}
+
+/**
+ * Minutos totales de un conjunto de intervalos, sin contar dos veces los que se
+ * enciman (por ejemplo, dos sesiones de Claude abiertas al mismo tiempo).
+ */
+export function unionMinutes(intervals: { inicio: string; fin: string }[]): number {
+  const ranges = intervals
+    .map((i) => [new Date(i.inicio).getTime(), new Date(i.fin).getTime()] as const)
+    .filter(([start, end]) => Number.isFinite(start) && Number.isFinite(end) && end > start)
+    .sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let coveredUntil = -Infinity;
+  for (const [start, end] of ranges) {
+    if (end <= coveredUntil) continue;
+    total += end - Math.max(start, coveredUntil);
+    coveredUntil = end;
+  }
+  return total / 60000;
 }
 
 export function listTimeMonths(projectPath: string): Promise<string[]> {
