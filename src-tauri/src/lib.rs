@@ -71,7 +71,7 @@ pub fn run() {
             NOTIFIED.call_once(|| {
                 alerts::notify(
                     &app,
-                    "Planner sigue abierto",
+                    "Brakt sigue abierto",
                     "Está en la bandeja, junto al reloj. Clic en el ícono para abrirlo; clic derecho → Salir para cerrarlo.",
                 );
             });
@@ -125,5 +125,5 @@ pub fn run() {
             watcher::watch_project
         ])
         .run(tauri::generate_context!())
-        .expect("error al iniciar la aplicación Planner");
+        .expect("error al iniciar la aplicación Brakt");
 }

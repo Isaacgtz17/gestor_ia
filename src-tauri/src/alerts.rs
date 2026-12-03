@@ -65,7 +65,7 @@ pub fn start(app: AppHandle) {
                 let result = tauri::async_runtime::spawn_blocking(move || due_tasks(today)).await;
                 if let Ok((due_today, due_tomorrow, titles)) = result {
                     if let Some(body) = due_message(due_today, due_tomorrow, &titles) {
-                        notify(&app, "Planner — tareas por vencer", &body);
+                        notify(&app, "Brakt — tareas por vencer", &body);
                     }
                 }
             }

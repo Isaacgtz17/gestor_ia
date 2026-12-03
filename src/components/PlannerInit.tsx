@@ -25,7 +25,7 @@ export default function PlannerInit({ projectPath, onDone }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-2 text-center">
-      <p className="text-xs text-stone-500">Este proyecto todavía no usa Planner.</p>
+      <p className="text-xs text-stone-500">Este proyecto todavía no usa Brakt.</p>
       <button
         className={buttonPrimary}
         title={`Crea la carpeta .planner en ${projectPath} (tareas, notas, pizarrones y reportes) y le explica a Claude cómo usarla en CLAUDE.md`}

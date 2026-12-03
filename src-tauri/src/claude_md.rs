@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 const START: &str = "<!-- planner:start -->";
 const END: &str = "<!-- planner:end -->";
 
-const SECTION_BODY: &str = r#"## Planner: tareas y notas del proyecto
+const SECTION_BODY: &str = r#"## Brakt: tareas y notas del proyecto
 
-Este proyecto usa la app Planner. Todo vive como archivos de texto en `.planner/` y la app
+Este proyecto usa la app Brakt. Todo vive como archivos de texto en `.planner/` y la app
 se actualiza sola cuando cambian. Puedes leerlos y editarlos directamente.
 
 ### Tareas: `.planner/tareas/T-NNN-titulo-corto.md`

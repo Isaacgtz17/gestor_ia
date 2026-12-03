@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Planner",
+  "productName": "Brakt",
   "version": "0.1.0",
   "identifier": "com.planner.app",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Planner",
+        "title": "Brakt",
         "width": 1280,
         "height": 800,
         "minWidth": 900,
@@ -21,7 +21,7 @@
       },
       {
         "label": "capture",
-        "title": "Planner — captura rápida",
+        "title": "Brakt — captura rápida",
         "width": 560,
         "height": 250,
         "visible": false,

@@ -44,12 +44,12 @@ pub fn focus_main(app: AppHandle) {
 pub fn refresh_tooltip(app: &AppHandle) {
     let text = match time::get_timer() {
         Some(timer) => format!(
-            "Planner — cronómetro: {} {} (desde {})",
+            "Brakt — cronómetro: {} {} (desde {})",
             timer.tarea,
             timer.titulo,
             timer.inicio.get(11..16).unwrap_or("")
         ),
-        None => "Planner".to_string(),
+        None => "Brakt".to_string(),
     };
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(text));
@@ -58,7 +58,7 @@ pub fn refresh_tooltip(app: &AppHandle) {
 
 /// Crea el ícono de la bandeja con su menú.
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Abrir Planner", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Abrir Brakt", true, None::<&str>)?;
     let capture = MenuItem::with_id(app, "capture", "Captura rápida", true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop_timer", "Detener cronómetro", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
@@ -66,7 +66,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &capture, &stop, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Planner")
+        .tooltip("Brakt")
         .menu(&menu)
         // Clic izquierdo abre la app; el menú sale con clic derecho.
         .show_menu_on_left_click(false)

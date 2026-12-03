@@ -57,14 +57,14 @@ export default function ClaudeSetup({ projectPath }: { projectPath: string }) {
           )
         }
       >
-        {hasSection ? "CLAUDE.md ✓" : "Enseñar Planner a Claude (CLAUDE.md)"}
+        {hasSection ? "CLAUDE.md ✓" : "Enseñar Brakt a Claude (CLAUDE.md)"}
       </button>
       {/* Los agentes abiertos desde la app ya avisan su estado solos. El botón solo queda
           para quitar una instalación antigua hecha en el proyecto. */}
       {hasHooks && (
         <button
           className={button}
-          title="Quita los hooks de Planner de .claude/settings.local.json (ya no hacen falta: la app avisa sola)"
+          title="Quita los hooks de Brakt de .claude/settings.local.json (ya no hacen falta: la app avisa sola)"
           onClick={() => run(() => uninstallHooks(projectPath), "Avisos quitados de este proyecto.")}
         >
           Avisos de Claude ✓ quitar

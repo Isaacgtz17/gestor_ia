@@ -1,4 +1,4 @@
-# Planner — contexto para Claude Code
+# Brakt — contexto para Claude Code
 
 App de escritorio para uso personal (Windows 10/11): planificador de proyectos integrado con
 Claude Code. Tauri 2 (Rust) + React 19 + TypeScript + Vite + Tailwind 4.
@@ -57,6 +57,10 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
 
 ## Detalles que no son obvios
 
+- **Nombre**: la app se llama **Brakt** (antes Planner). Solo cambió lo visible: título, barra
+  lateral, bandeja, avisos, instalador e icono (`src-tauri/icons/icon.svg`). Por dentro sigue
+  siendo `planner`: carpetas `.planner/` y `%APPDATA%\planner\`, paquete de Cargo, identificador
+  `com.planner.app` y nombres en el código. No renombrarlos: se perderían los datos existentes.
 - **Un escritorio por proyecto**: cada panel tiene `desk` (por defecto, su proyecto) y hay un
   mosaico por escritorio (`layouts` en `terminals.tsx`). Los paneles de otros escritorios siguen
   montados y vivos, solo ocultos. `moveTerminal` pasa un panel a otro escritorio sin reiniciarlo.

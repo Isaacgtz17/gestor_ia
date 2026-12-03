@@ -792,8 +792,8 @@ fn run_due_reports(app: &AppHandle, checked: &mut HashSet<String>) {
         if let Ok(report) = generate(&config, kind, date, use_ai, true) {
             if report.saved {
                 let title = match kind {
-                    Kind::Daily => "Planner — reporte diario listo",
-                    Kind::Weekly => "Planner — reporte semanal listo",
+                    Kind::Daily => "Brakt — reporte diario listo",
+                    Kind::Weekly => "Brakt — reporte semanal listo",
                 };
                 crate::alerts::notify(app, title, report.name.trim_end_matches(".md"));
                 let _ = app.emit("report-generated", report);

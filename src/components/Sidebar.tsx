@@ -152,7 +152,7 @@ export default function Sidebar({
     <aside className="flex w-60 shrink-0 flex-col border-r border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-900">
       <div className="flex items-center border-b border-stone-300 dark:border-stone-700">
         <span className="flex-1 px-3 py-2 text-sm font-bold tracking-widest text-orange-800 dark:text-orange-500">
-          [ PLANNER ]
+          [ BRAKT ]
         </span>
         <span
           title="Buscar en todo: tareas, notas, conversaciones y proyectos"
