@@ -11,10 +11,19 @@ export interface ProjectEntry {
   hidden: boolean;
 }
 
+/** Uso de IA en los reportes: nunca, solo al pedirlo con el botón, o en cada reporte. */
+export type AiMode = "off" | "manual" | "auto";
+
 export interface ReportsConfig {
+  /** Generar reportes automáticamente (diario y semanal). */
+  enabled: boolean;
   dailyTime: string;
   weeklyDay: string;
+  /** Campo del formato original; lo que manda ahora es `aiMode`. */
   aiSummary: boolean;
+  aiMode: AiMode;
+  /** Modelo para el resumen: "haiku" (el más barato), "sonnet", "opus". */
+  aiModel: string;
   workDays: string[];
 }
 

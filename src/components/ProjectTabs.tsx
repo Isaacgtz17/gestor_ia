@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { ProjectEntry } from "../lib/config";
+import type { ProjectEntry, ReportsConfig } from "../lib/config";
+import ReportsView from "./ReportsView";
 import { newDocContent } from "../lib/docs";
 import { PROJECT_TABS, type ProjectTabId } from "../lib/views";
 import ClaudeTab from "./claude/ClaudeTab";
@@ -35,10 +36,21 @@ interface Props {
   paneCount: number;
   /** Pestaña con la que se abre el proyecto. */
   initialTab?: ProjectTabId;
+  reportSettings: ReportsConfig;
+  onOpenSettings: () => void;
 }
 
 /** Área de un proyecto: encabezado, barra de pestañas y contenido de la pestaña activa. */
-export default function ProjectTabs({ project, compact, onRestore, onDesktop, paneCount, initialTab }: Props) {
+export default function ProjectTabs({
+  project,
+  compact,
+  onRestore,
+  onDesktop,
+  paneCount,
+  initialTab,
+  reportSettings,
+  onOpenSettings,
+}: Props) {
   const [activeTab, setActiveTab] = useState<ProjectTabId>(initialTab ?? "tasks");
   const current = PROJECT_TABS.find((t) => t.id === activeTab) ?? PROJECT_TABS[0];
 
@@ -125,6 +137,8 @@ export default function ProjectTabs({ project, compact, onRestore, onDesktop, pa
           <WhiteboardTab projectPath={project.path} />
         ) : activeTab === "time" ? (
           <TimeTab projectPath={project.path} />
+        ) : activeTab === "reports" ? (
+          <ReportsView projectPath={project.path} settings={reportSettings} onOpenSettings={onOpenSettings} />
         ) : (
           <Placeholder title={current.label} stage={current.stage} />
         )}

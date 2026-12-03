@@ -42,6 +42,11 @@ fn read_from(path: &Path) -> Result<Vec<ConversationMeta>, String> {
     serde_json::from_str(text).map_err(|e| format!("conversaciones.json inválido: {e}"))
 }
 
+/// Metadatos de las conversaciones del proyecto; lista vacía si no hay o no se pueden leer.
+pub fn read_conversations(project_path: &str) -> Vec<ConversationMeta> {
+    read_from(&planner_dir(project_path).join("conversaciones.json")).unwrap_or_default()
+}
+
 /// Agrega la conversación o reemplaza la que tenga el mismo `sessionId`.
 fn upsert(path: &Path, meta: ConversationMeta) -> Result<(), String> {
     if meta.session_id.trim().is_empty() {

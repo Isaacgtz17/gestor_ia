@@ -6,6 +6,7 @@ mod milestones;
 mod overview;
 mod project;
 mod pty;
+mod reports;
 mod sessions;
 mod tasks;
 mod time;
@@ -16,6 +17,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(watcher::WatcherState::default())
         .manage(pty::PtyState::default())
+        .setup(|app| {
+            // Programador de reportes: revisa cada minuto si toca generar alguno.
+            reports::start_scheduler(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             config::load_config,
             config::save_config,
@@ -37,6 +43,9 @@ pub fn run() {
             time::get_timer,
             time::start_timer,
             time::stop_timer,
+            reports::generate_report,
+            reports::list_reports,
+            reports::read_report,
             sessions::list_sessions,
             sessions::session_activity,
             conversations::list_conversations,

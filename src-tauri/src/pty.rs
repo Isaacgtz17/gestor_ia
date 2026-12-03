@@ -38,7 +38,7 @@ fn pty_size(cols: u16, rows: u16) -> PtySize {
 }
 
 /// Busca un ejecutable en las carpetas del PATH.
-fn find_in_path(file_name: &str) -> Option<PathBuf> {
+pub fn find_in_path(file_name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|dir| dir.join(file_name))

@@ -1,6 +1,7 @@
 // Definición de las vistas globales y de las pestañas de proyecto.
 
-export type GlobalViewId = "week" | "progress" | "reports";
+/** "settings" es una vista global, pero se abre desde el botón Ajustes y no aparece en la lista. */
+export type GlobalViewId = "week" | "progress" | "reports" | "settings";
 
 export const GLOBAL_VIEWS: { id: GlobalViewId; label: string; stage: number }[] = [
   { id: "week", label: "Mi semana", stage: 5 },

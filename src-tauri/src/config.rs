@@ -23,9 +23,16 @@ pub struct ProjectEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReportsConfig {
+    /// Generar reportes automáticamente (diario y semanal).
+    pub enabled: bool,
     pub daily_time: String,
     pub weekly_day: String,
+    /// Campo del formato original. Lo que manda ahora es `ai_mode`.
     pub ai_summary: bool,
+    /// Resumen redactado con IA: "off" (nunca), "manual" (solo al pedirlo) o "auto" (en cada reporte).
+    pub ai_mode: String,
+    /// Modelo para el resumen: "haiku" (el más barato), "sonnet", "opus"…
+    pub ai_model: String,
     pub work_days: Vec<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -34,9 +41,13 @@ pub struct ReportsConfig {
 impl Default for ReportsConfig {
     fn default() -> Self {
         Self {
+            enabled: true,
             daily_time: "18:00".into(),
             weekly_day: "friday".into(),
             ai_summary: true,
+            // Por defecto la IA solo se usa cuando el usuario lo pide: cero tokens sin su permiso.
+            ai_mode: "manual".into(),
+            ai_model: "haiku".into(),
             work_days: ["mon", "tue", "wed", "thu", "fri"]
                 .iter()
                 .map(|d| d.to_string())

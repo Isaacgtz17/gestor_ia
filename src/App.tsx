@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import Placeholder from "./components/Placeholder";
 import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
+import ReportsView from "./components/ReportsView";
+import SettingsView from "./components/SettingsView";
 import Sidebar from "./components/Sidebar";
 import TerminalDock from "./components/terminal/TerminalDock";
 import WeekView from "./components/WeekView";
@@ -105,6 +107,11 @@ function AppShell() {
   // reducido a una barra compacta) o una pestaña a pantalla completa. Nunca las dos a la vez.
   const compact = maximized && !!activeProject;
 
+  function openSettings() {
+    setActive({ kind: "global", id: "settings" });
+    setMaximized(false);
+  }
+
   /** Desde una vista global: abrir el proyecto directo en su tablero de tareas. */
   function openProjectTasks(path: string) {
     setActive({ kind: "project", path, tab: "tasks" });
@@ -144,6 +151,8 @@ function AppShell() {
               compact={compact}
               paneCount={terminals.length}
               initialTab={active.kind === "project" ? active.tab : undefined}
+              reportSettings={config.reports}
+              onOpenSettings={openSettings}
               onRestore={() => setMaximized(false)}
               onDesktop={() => setMaximized(true)}
             />
@@ -151,6 +160,10 @@ function AppShell() {
             <ProgressView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
           ) : activeGlobal?.id === "week" ? (
             <WeekView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
+          ) : activeGlobal?.id === "reports" ? (
+            <ReportsView projectPath={null} settings={config.reports} onOpenSettings={openSettings} />
+          ) : active.kind === "global" && active.id === "settings" ? (
+            <SettingsView config={config} onChange={updateConfig} />
           ) : (
             <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
           )}

@@ -133,6 +133,16 @@ export default function Sidebar({
           </div>
         )}
         <div className="flex">
+          <button
+            className={`${itemBase} ${
+              active.kind === "global" && active.id === "settings" ? itemActive : itemIdle
+            }`}
+            onClick={() => onSelect({ kind: "global", id: "settings" })}
+          >
+            Ajustes
+          </button>
+        </div>
+        <div className="flex">
           <button className={`${itemBase} ${itemIdle}`} onClick={onToggleTheme}>
             {theme === "dark" ? "Tema: oscuro" : "Tema: claro"}
           </button>
