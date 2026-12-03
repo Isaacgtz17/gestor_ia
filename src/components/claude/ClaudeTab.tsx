@@ -37,7 +37,9 @@ function formatDate(iso: string | null): string {
 /** Pestaña Claude: sesiones del proyecto, con nombre, favorita, notas y tareas vinculadas. */
 export default function ClaudeTab({ projectPath, projectName }: Props) {
   const { initialized, tasks, reload: reloadTasks } = useProjectData(projectPath);
-  const { openTerminal } = useTerminals();
+  const { openTerminal, terminals, renameTerminal } = useTerminals();
+  /** Sesión a la que se le está cambiando el nombre en la lista. */
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [metas, setMetas] = useState<ConversationMeta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -141,6 +143,17 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
     }
   }
 
+  /** Guarda el nombre escrito en la lista (y lo refleja en el panel, si la sesión está abierta). */
+  function commitRename(row: Row) {
+    const nombre = renaming?.text.trim();
+    setRenaming(null);
+    if (!nombre || nombre === row.name) return;
+    if (draft?.sessionId === row.sessionId) setDraft({ ...draft, nombre });
+    const open = terminals.find((t) => t.sessionId === row.sessionId);
+    if (open) renameTerminal(open.id, nombre);
+    persist({ ...row.meta, nombre, ultimaActividad: row.lastActivity }, row.meta.tareas);
+  }
+
   function toggleFavorite(row: Row) {
     const meta = { ...row.meta, favorita: !row.meta.favorita, ultimaActividad: row.lastActivity };
     if (draft?.sessionId === row.sessionId) setDraft({ ...draft, favorita: meta.favorita });
@@ -228,7 +241,23 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
                 {row.meta.favorita ? "★" : "☆"}
               </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">{row.name}</p>
+                {renaming?.id === row.sessionId ? (
+                  <input
+                    autoFocus
+                    className={`${input} !py-0.5`}
+                    value={renaming.text}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setRenaming({ id: row.sessionId, text: e.target.value })}
+                    onBlur={() => commitRename(row)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitRename(row);
+                      if (e.key === "Escape") setRenaming(null);
+                    }}
+                  />
+                ) : (
+                  <p className="truncate text-sm">{row.name}</p>
+                )}
                 <p className="truncate text-[11px] text-stone-500">
                   {formatDate(row.lastActivity)}
                   {row.session ? ` · ${row.session.messageCount} mensajes` : " · sin actividad todavía"}
@@ -236,6 +265,21 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
                   {row.meta.tareas.length > 0 ? ` · ${row.meta.tareas.join(", ")}` : ""}
                 </p>
               </div>
+              <button
+                className={button}
+                disabled={!initialized}
+                title={
+                  initialized
+                    ? "Cambiar el nombre de esta sesión"
+                    : "Para renombrar, primero inicializa .planner (aviso de arriba o pestaña Tareas)"
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRenaming({ id: row.sessionId, text: row.name });
+                }}
+              >
+                ✎ Renombrar
+              </button>
               <button
                 className={button}
                 onClick={(e) => {

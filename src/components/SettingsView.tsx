@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import type { AiMode, AppConfig, ReportsConfig } from "../lib/config";
 import { openCapture, quickCaptureError, setQuickCaptureShortcut } from "../lib/extras";
 import { button, buttonPrimary, input, label } from "../lib/ui";
+import { isTabHidden, orderedTabs, setTabHidden } from "../lib/views";
 
 interface Props {
   config: AppConfig;
   onChange: (config: AppConfig) => void;
+  /** Cierra Ajustes y vuelve a la vista anterior. */
+  onClose: () => void;
 }
 
 const WEEK_DAYS: { id: string; long: string; label: string }[] = [
@@ -47,7 +50,17 @@ const sectionTitle = "mb-3 text-sm font-bold";
 const option = "flex cursor-pointer items-start gap-2 py-1";
 
 /** Ajustes de la app. Cada cambio se guarda al momento en `config.json`. */
-export default function SettingsView({ config, onChange }: Props) {
+export default function SettingsView({ config, onChange, onClose }: Props) {
+  // Escape cierra Ajustes, salvo que se esté escribiendo en un campo.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (event.key === "Escape" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const reports = config.reports;
   const [shortcutDraft, setShortcutDraft] = useState(config.shortcuts.quickCapture);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
@@ -86,7 +99,37 @@ export default function SettingsView({ config, onChange }: Props) {
 
   return (
     <div className="h-full space-y-4 overflow-y-auto p-4">
-      <h1 className="text-base font-bold">Ajustes</h1>
+      <div className="sticky -top-4 z-10 -mx-4 -mt-4 flex items-center border-b border-stone-300 bg-stone-50 px-4 py-2 dark:border-stone-700 dark:bg-stone-950">
+        <h1 className="flex-1 text-base font-bold">Ajustes</h1>
+        <span className="mr-3 text-[11px] text-stone-500">Los cambios se guardan solos</span>
+        <button className={button} title="Cerrar Ajustes y volver a donde estabas (Esc)" onClick={onClose}>
+          × Cerrar
+        </button>
+      </div>
+
+      <section className={panel}>
+        <h2 className={sectionTitle}>Pestañas del proyecto</h2>
+        <p className="mb-2 max-w-3xl text-xs text-stone-500">
+          Elige cuáles aparecen en la barra de arriba. Para cambiar el orden, arrástralas en la misma barra.
+          Ocultar una pestaña no borra nada: solo deja de verse.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {orderedTabs(config).map((tab) => {
+            const shown = !isTabHidden(config, tab.id);
+            return (
+              <button
+                key={tab.id}
+                title={shown ? "Clic para ocultarla" : "Clic para mostrarla"}
+                className={shown ? buttonPrimary : button}
+                onClick={() => onChange(setTabHidden(config, tab.id, shown))}
+              >
+                {shown ? "✓ " : ""}
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <section className={panel}>
         <h2 className={sectionTitle}>Al cerrar la ventana (la X)</h2>

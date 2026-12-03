@@ -1,14 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
-import type { ReportsConfig } from "../lib/config";
+import type { ProjectEntry, ReportsConfig } from "../lib/config";
 import { generateReport, listReports, readReport, reportDate, type ReportKind } from "../lib/reports";
 import { todayIso } from "../lib/tasks";
 import { button, buttonPrimary } from "../lib/ui";
 import MarkdownPreview from "./docs/MarkdownPreview";
 
 interface Props {
-  /** Proyecto cuyos reportes se muestran; `null` = reportes globales (todos los proyectos). */
-  projectPath: string | null;
+  /** Proyectos entre los que se puede elegir para ver solo sus reportes. */
+  projects: ProjectEntry[];
   settings: ReportsConfig;
   onOpenSettings: () => void;
 }
@@ -19,7 +19,9 @@ const KINDS: { id: ReportKind; label: string }[] = [
 ];
 
 /** Vista de reportes: lista a la izquierda, reporte a la derecha, con "Generar ahora" y "Copiar". */
-export default function ReportsView({ projectPath, settings, onOpenSettings }: Props) {
+export default function ReportsView({ projects, settings, onOpenSettings }: Props) {
+  // De quién son los reportes que se ven: `null` = todos los proyectos juntos.
+  const [projectPath, setProjectPath] = useState<string | null>(null);
   const [kind, setKind] = useState<ReportKind>("diario");
   const [names, setNames] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -81,7 +83,7 @@ export default function ReportsView({ projectPath, settings, onOpenSettings }: P
       if (report.aiError) {
         setError(`No se pudo redactar con IA; se guardó con plantilla. ${report.aiError}`);
       } else if (projectPath && !list.includes(report.name)) {
-        setMessage("Reporte generado, pero este proyecto no tuvo actividad en ese periodo. Está en Reportes globales.");
+        setMessage("Reporte generado, pero este proyecto no tuvo actividad en ese periodo. Está en «Todos los proyectos».");
       } else {
         setMessage(
           report.empty
@@ -165,7 +167,22 @@ export default function ReportsView({ projectPath, settings, onOpenSettings }: P
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stone-300 px-3 py-1.5 dark:border-stone-700">
-          <span className="text-xs font-bold">{projectPath ? "Reportes del proyecto" : "Reportes globales"}</span>
+          <select
+            title="Ver los reportes de todos los proyectos juntos o solo de uno"
+            className="border border-stone-400 bg-transparent px-2 py-1 text-xs font-bold dark:border-stone-600 dark:bg-stone-900"
+            value={projectPath ?? ""}
+            onChange={(e) => {
+              setProjectPath(e.target.value || null);
+              setMessage(null);
+            }}
+          >
+            <option value="">Todos los proyectos</option>
+            {projects.map((p) => (
+              <option key={p.path} value={p.path}>
+                {p.name}
+              </option>
+            ))}
+          </select>
           <span className="min-w-0 flex-1 truncate text-[11px] text-stone-500">{message}</span>
           {selectedDate && (
             <>

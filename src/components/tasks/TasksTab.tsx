@@ -95,7 +95,7 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
           Este proyecto todavía no tiene carpeta <code>.planner/</code>.
         </p>
         <p className="max-w-md text-xs text-stone-500">
-          Se creará dentro de {projectPath} con las carpetas de tareas, notas, diagramas y reportes.
+          Se creará dentro de {projectPath} con las carpetas de tareas, notas, pizarrones y reportes.
         </p>
         <button className={buttonPrimary} onClick={handleInit}>
           Inicializar .planner

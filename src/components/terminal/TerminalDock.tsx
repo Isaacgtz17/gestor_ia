@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
+import { initPlanner, watchProject } from "../../lib/projects";
 import { useTerminals, type Placement, type TerminalKind, type TerminalTab } from "../../lib/terminals";
+import { useProjectData } from "../../lib/useProjectData";
 import DocEditor from "../docs/DocEditor";
 import BoardPanel from "../whiteboard/BoardPanel";
 import { DOC_KINDS, NewDocDialog, OpenDocDialog } from "./PaneDialogs";
@@ -33,6 +35,11 @@ function folderName(path: string | null): string | null {
   return path?.split(/[\\/]/).filter(Boolean).pop() ?? null;
 }
 
+/** Nombre del proyecto de un panel que está de visita en el escritorio de otro; si no, nada. */
+function guestLabel(pane: TerminalTab): string {
+  return pane.projectPath && pane.projectPath !== pane.desk ? ` ⟵ ${folderName(pane.projectPath)}` : "";
+}
+
 /** Símbolo que identifica el tipo de panel en pestañas y encabezados. */
 function paneIcon(pane: TerminalTab): string {
   if (pane.kind === "claude") return "✳ ";
@@ -41,6 +48,42 @@ function paneIcon(pane: TerminalTab): string {
 }
 
 const percent = (fraction: number) => `${fraction * 100}%`;
+
+/**
+ * Aviso del escritorio vacío: si el proyecto no tiene `.planner/`, ofrece crearlo ahí mismo
+ * (sin él no hay tareas, notas, diagramas ni pizarrones).
+ */
+function PlannerInitNotice({ projectPath }: { projectPath: string }) {
+  const { initialized, error, setError, reload } = useProjectData(projectPath);
+  if (initialized !== false) return null;
+
+  async function handleInit() {
+    try {
+      await initPlanner(projectPath);
+      // El observador solo se puede crear cuando la carpeta ya existe.
+      await watchProject(projectPath);
+      await reload();
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  return (
+    <div className="flex max-w-lg flex-col items-center gap-2 border border-orange-700 px-4 py-3">
+      <p className="text-xs text-stone-300">
+        Este proyecto todavía no tiene carpeta <code>.planner/</code>. Sin ella no se pueden guardar tareas,
+        notas ni pizarrones.
+      </p>
+      <button
+        className="bg-orange-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-600"
+        onClick={handleInit}
+      >
+        Inicializar .planner
+      </button>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </div>
+  );
+}
 
 interface Props {
   /** Carpeta del proyecto que se está viendo (para los paneles nuevos). */
@@ -72,6 +115,9 @@ interface Target {
 export default function TerminalDock({ projectPath, projectName, fill }: Props) {
   const {
     terminals,
+    deskTerminals,
+    desk,
+    moveTerminal,
     layout,
     activeId,
     openTerminal,
@@ -149,6 +195,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
         kind,
         title: kind === "claude" ? `Claude ${name ?? ""}`.trim() : name ? `PS ${name}` : "PowerShell",
         projectPath: path,
+        desk,
         sessionId,
         args: sessionId ? ["--session-id", sessionId] : undefined,
       },
@@ -164,6 +211,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
         kind: "doc",
         title: docTitle(name),
         projectPath: target.projectPath,
+        desk,
         doc: { folder, name },
         // Uno recién creado se abre listo para escribir; uno existente, para leer.
         docMode: isNew ? "edit" : "preview",
@@ -216,6 +264,8 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
 
   const barButton = "px-2 py-1 text-xs text-stone-400 hover:bg-stone-800 hover:text-stone-100";
   const menuProject = menu?.pane ? menu.pane.projectPath : projectPath;
+  /** Paneles abiertos en escritorios de otros proyectos, que se pueden traer a este. */
+  const guests = terminals.filter((t) => t.desk !== desk && t.desk !== "");
 
   /** Fila del menú: clic en el nombre agrega a la derecha; "↓" agrega abajo. */
   function menuRow(label: string, disabled: boolean, action: (target: Target) => void) {
@@ -256,7 +306,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
       <div className="flex shrink-0 items-center border-b border-stone-800">
         <span className="px-3 text-[11px] uppercase tracking-widest text-stone-500">Paneles</span>
         <div className="flex min-w-0 flex-1 overflow-x-auto">
-          {terminals.map((t) => (
+          {deskTerminals.map((t) => (
             <div
               key={t.id}
               onContextMenu={(e) => showMenu(e, t)}
@@ -271,6 +321,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               >
                 {paneIcon(t)}
                 {t.title}
+                {guestLabel(t)}
               </button>
               {stateBadge(t)}
               <button
@@ -312,9 +363,9 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
       <div
         ref={bodyRef}
         className="relative min-h-0 flex-1 overflow-hidden bg-stone-950"
-        onContextMenu={(e) => terminals.length === 0 && showMenu(e, null)}
+        onContextMenu={(e) => deskTerminals.length === 0 && showMenu(e, null)}
       >
-        {terminals.length === 0 && showBody && (
+        {deskTerminals.length === 0 && showBody && (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
             <p className="text-sm text-stone-300">
               Escritorio de {projectName ?? "trabajo"} — vacío por ahora
@@ -323,6 +374,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               Agrega paneles y acomódalos como quieras. Con clic derecho sobre cualquier panel lo partes en
               dos, a la derecha o hacia abajo; las líneas entre paneles se arrastran.
             </p>
+            {projectPath && <PlannerInitNotice key={projectPath} projectPath={projectPath} />}
             <div className="flex flex-wrap justify-center gap-2">
               <button className={quickAdd} onClick={() => openShellOrClaude("shell", { projectPath, placement: {} })}>
                 › Terminal
@@ -334,7 +386,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               >
                 ✳ Claude
               </button>
-              {DOC_KINDS.filter((k) => k.folder !== "ideas").map((kind) => (
+              {DOC_KINDS.filter((k) => k.create).map((kind) => (
                 <button
                   key={kind.folder}
                   className={quickAdd}
@@ -357,7 +409,8 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
 
         {terminals.map((t) => {
           const rect = panes.find((p) => p.id === t.id)?.rect;
-          const paneVisible = showBody && (mosaic ? !!rect : t.id === activeId);
+          // Los paneles de otros escritorios siguen montados (y vivos), pero no se ven.
+          const paneVisible = showBody && t.desk === desk && (mosaic ? !!rect : t.id === activeId);
           const position =
             mosaic && rect
               ? { left: percent(rect.x), top: percent(rect.y), width: percent(rect.w), height: percent(rect.h) }
@@ -379,6 +432,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                   <span className="min-w-0 flex-1 truncate px-2 py-0.5">
                     {paneIcon(t)}
                     {t.title}
+                    {guestLabel(t)}
                   </span>
                   {stateBadge(t)}
                   <button
@@ -464,17 +518,39 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
           onClick={() => setMenu(null)}
         >
           <p className="px-3 pt-1 pb-1.5 text-[10px] uppercase tracking-widest text-stone-500">
-            {menu.pane ? "Agregar junto a este panel  ·  → derecha   ↓ abajo" : "Agregar panel"}
+            Agregar
           </p>
           {menuRow("› Terminal (PowerShell)", false, (target) => openShellOrClaude("shell", target))}
           {menuRow("✳ Claude Code", !menuProject, (target) => openShellOrClaude("claude", target))}
           <div className="my-1 border-t border-stone-700" />
-          {DOC_KINDS.filter((k) => k.folder !== "ideas").map((kind) =>
+          {DOC_KINDS.filter((k) => k.create).map((kind) =>
             menuRow(`${kind.icon} ${kind.label} nuevo`.replace("Nota nuevo", "Nota nueva"), !menuProject, (target) =>
               setCreating({ ...target, folder: kind.folder }),
             ),
           )}
           {menuRow("Abrir uno existente…", !menuProject, (target) => setPicking(target))}
+          {guests.length > 0 && (
+            <>
+              <div className="my-1 border-t border-stone-700" />
+              <p className="px-3 pt-1 pb-1 text-[10px] uppercase tracking-widest text-stone-500">
+                Traer de otro proyecto
+              </p>
+              {guests.map((guest) =>
+                menuRow(`${paneIcon(guest)}${guest.title} · ${folderName(guest.desk) ?? ""}`, false, (target) => {
+                  moveTerminal(guest.id, desk, target.placement);
+                  ensureMosaic(target.placement);
+                }),
+              )}
+            </>
+          )}
+          {menu.pane && menu.pane.projectPath !== null && menu.pane.projectPath !== menu.pane.desk && (
+            <button
+              className="block w-full px-3 py-1 text-left text-xs text-stone-200 hover:bg-orange-700 hover:text-white"
+              onClick={() => moveTerminal(menu.pane!.id, menu.pane!.projectPath!)}
+            >
+              ↩ Devolver a su proyecto
+            </button>
+          )}
           {menu.pane && (
             <>
               <div className="my-1 border-t border-stone-700" />

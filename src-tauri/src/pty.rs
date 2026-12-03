@@ -112,8 +112,27 @@ fn open_pty(mut cmd: CommandBuilder, cwd: &Path, cols: u16, rows: u16) -> Result
         .map_err(|e| format!("No se pudo abrir el PTY: {e}"))?;
     cmd.cwd(cwd);
     // Si la app se lanzó desde una sesión de Claude Code, que la nueva no lo herede.
-    cmd.env_remove("CLAUDECODE");
-    cmd.env_remove("CLAUDE_CODE_ENTRYPOINT");
+    // Si no, Claude se cree "sesión hija": no guarda la conversación y no se puede reanudar.
+    for name in [
+        "CLAUDECODE",
+        "CLAUDE_PID",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CLAUDE_CODE_CHILD_SESSION",
+        "CLAUDE_CODE_CHILD_NOTES_DIR",
+        "CLAUDE_CODE_MESSAGING_SOCKET",
+        "CLAUDE_CODE_MESSAGING_TOKEN",
+        "CLAUDE_CODE_SESSION_ATTENDED",
+        "CLAUDE_CODE_SESSION_ID",
+    ] {
+        cmd.env_remove(name);
+    }
+    // Colores: la terminal de la app (xterm.js) admite color completo. Se quita lo que
+    // los apagaría o haría creer al programa que está en otra terminal.
+    for name in ["NO_COLOR", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"] {
+        cmd.env_remove(name);
+    }
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
     let child = pair
         .slave
         .spawn_command(cmd)
@@ -168,7 +187,17 @@ pub fn pty_spawn(
         return Err(format!("La carpeta no existe: {}", cwd.display()));
     }
     let command = match kind.as_str() {
-        "claude" => claude_command(&args),
+        "claude" => {
+            // Los agentes abiertos desde la app avisan su estado (trabajando, espera, terminó)
+            // sin tener que instalar nada en el proyecto. Si falla, se abre igual, sin avisos.
+            let mut full = Vec::new();
+            if let Ok(path) = crate::hooks::agent_settings_file() {
+                full.push("--settings".to_string());
+                full.push(path);
+            }
+            full.extend(args);
+            claude_command(&full)
+        }
         "shell" => shell_command(),
         other => return Err(format!("Tipo de terminal desconocido: {other}")),
     };

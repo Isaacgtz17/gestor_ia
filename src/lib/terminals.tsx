@@ -28,6 +28,11 @@ export interface OpenTerminalOptions {
   title: string;
   /** Carpeta de trabajo. `null` = carpeta del usuario. */
   projectPath: string | null;
+  /**
+   * Escritorio donde se coloca el panel. Por defecto, el de su propio proyecto.
+   * Solo se indica para poner a mano un panel de un proyecto en el escritorio de otro.
+   */
+  desk?: string;
   /** Argumentos para `claude` (se ignoran en "shell"). */
   args?: string[];
   /** Sesión de Claude asociada: si ya hay una terminal con ella, se reutiliza. */
@@ -38,6 +43,13 @@ export interface OpenTerminalOptions {
 
 export interface TerminalTab extends OpenTerminalOptions {
   id: string;
+  /** Escritorio en el que vive el panel (ver `deskOf`). */
+  desk: string;
+}
+
+/** Clave del escritorio de un proyecto. Cada proyecto tiene el suyo; "" = sin proyecto. */
+export function deskOf(projectPath: string | null): string {
+  return projectPath ?? "";
 }
 
 /** Dónde colocar una terminal nueva dentro del mosaico. */
@@ -49,30 +61,80 @@ export interface Placement {
 }
 
 interface TerminalsState {
+  /** Todos los paneles abiertos, de todos los escritorios. */
   terminals: TerminalTab[];
-  /** Acomodo de los paneles en el mosaico. */
-  layout: LayoutNode | null;
-  activeId: string | null;
-  /** Se está viendo el escritorio de paneles (en vez de una pestaña como Tareas o Timeline). */
+  /** Acomodo del mosaico de cada escritorio. */
+  layouts: Record<string, LayoutNode | null>;
+  /** Panel activo de cada escritorio. */
+  activeIds: Record<string, string | null>;
+  /** Escritorio que se está viendo (el del proyecto abierto). */
+  desk: string;
+  /** Se está viendo el escritorio de paneles (en vez de una pestaña como Tareas o Tiempo). */
   maximized: boolean;
 }
 
-interface TerminalsContextValue extends TerminalsState {
+interface TerminalsContextValue {
+  /** Todos los paneles abiertos, de todos los escritorios (siguen vivos aunque no se vean). */
+  terminals: TerminalTab[];
+  /** Escritorio que se está viendo. */
+  desk: string;
+  /** Paneles del escritorio que se está viendo. */
+  deskTerminals: TerminalTab[];
+  /** Mosaico del escritorio que se está viendo. */
+  layout: LayoutNode | null;
+  /** Panel activo del escritorio que se está viendo. */
+  activeId: string | null;
+  maximized: boolean;
   setMaximized: (maximized: boolean) => void;
+  /** Cambia el escritorio que se ve (al cambiar de proyecto). */
+  setDesk: (desk: string) => void;
   openTerminal: (options: OpenTerminalOptions, placement?: Placement) => void;
   closeTerminal: (id: string) => void;
   setActiveId: (id: string) => void;
+  /** Cambia el nombre que se muestra de un panel (no toca su proceso). */
+  renameTerminal: (id: string, title: string) => void;
+  /** Pasa un panel a otro escritorio sin reiniciarlo. */
+  moveTerminal: (id: string, desk: string, placement?: Placement) => void;
   resizeSplit: (splitId: string, ratio: number) => void;
 }
 
 const TerminalsContext = createContext<TerminalsContextValue | null>(null);
 
+/** Saca un panel del mosaico de su escritorio y lo coloca en otro. */
+function relocate(state: TerminalsState, pane: TerminalTab, desk: string, placement?: Placement): TerminalsState {
+  if (pane.desk === desk) return { ...state, activeIds: { ...state.activeIds, [desk]: pane.id } };
+  const remaining = state.terminals.filter((t) => t.desk === pane.desk && t.id !== pane.id);
+  return {
+    ...state,
+    terminals: state.terminals.map((t) => (t.id === pane.id ? { ...t, desk } : t)),
+    layouts: {
+      ...state.layouts,
+      [pane.desk]: removeLeaf(state.layouts[pane.desk] ?? null, pane.id),
+      [desk]: insertLeaf(
+        state.layouts[desk] ?? null,
+        placement?.besideId ?? state.activeIds[desk] ?? null,
+        pane.id,
+        placement?.direction ?? "row",
+      ),
+    },
+    activeIds: {
+      ...state.activeIds,
+      [pane.desk]:
+        state.activeIds[pane.desk] === pane.id
+          ? (remaining[remaining.length - 1]?.id ?? null)
+          : (state.activeIds[pane.desk] ?? null),
+      [desk]: pane.id,
+    },
+  };
+}
+
 /** Estado global de las terminales: viven en la app, no en una pestaña, para no perderse al navegar. */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<TerminalsState>({
     terminals: [],
-    layout: null,
-    activeId: null,
+    layouts: {},
+    activeIds: {},
+    desk: "",
     // El escritorio (paneles a pantalla completa) es la vista por defecto de un proyecto.
     maximized: true,
   });
@@ -80,50 +142,89 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
   const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
     const id = uniqueId("pane");
     setState((prev) => {
+      // Cada panel va al escritorio de su proyecto, salvo que se pida otro a mano.
+      const desk = options.desk ?? deskOf(options.projectPath);
       const existing = prev.terminals.find(
         (t) =>
           (options.sessionId && t.sessionId === options.sessionId) ||
           (options.reuseKey && t.reuseKey === options.reuseKey),
       );
       // Abrir cualquier panel lleva al escritorio, que es donde se ven.
-      const maximized = true;
-      if (existing) return { ...prev, activeId: existing.id, maximized };
+      if (existing) return { ...relocate(prev, existing, desk, placement), maximized: true };
       return {
-        maximized,
-        terminals: [...prev.terminals, { ...options, id }],
-        layout: insertLeaf(
-          prev.layout,
-          placement?.besideId ?? prev.activeId,
-          id,
-          placement?.direction ?? "row",
-        ),
-        activeId: id,
+        ...prev,
+        maximized: true,
+        terminals: [...prev.terminals, { ...options, id, desk }],
+        layouts: {
+          ...prev.layouts,
+          [desk]: insertLeaf(
+            prev.layouts[desk] ?? null,
+            placement?.besideId ?? prev.activeIds[desk] ?? null,
+            id,
+            placement?.direction ?? "row",
+          ),
+        },
+        activeIds: { ...prev.activeIds, [desk]: id },
       };
     });
   }, []);
 
   const closeTerminal = useCallback((id: string) => {
     setState((prev) => {
+      const pane = prev.terminals.find((t) => t.id === id);
+      if (!pane) return prev;
       const terminals = prev.terminals.filter((t) => t.id !== id);
+      const remaining = terminals.filter((t) => t.desk === pane.desk);
       return {
         ...prev,
         terminals,
-        layout: removeLeaf(prev.layout, id),
-        activeId: prev.activeId === id ? (terminals[terminals.length - 1]?.id ?? null) : prev.activeId,
+        layouts: { ...prev.layouts, [pane.desk]: removeLeaf(prev.layouts[pane.desk] ?? null, id) },
+        activeIds: {
+          ...prev.activeIds,
+          [pane.desk]:
+            prev.activeIds[pane.desk] === id
+              ? (remaining[remaining.length - 1]?.id ?? null)
+              : (prev.activeIds[pane.desk] ?? null),
+        },
       };
     });
   }, []);
 
   const setActiveId = useCallback((id: string) => {
-    setState((prev) => (prev.activeId === id ? prev : { ...prev, activeId: id }));
+    setState((prev) => {
+      const pane = prev.terminals.find((t) => t.id === id);
+      if (!pane || prev.activeIds[pane.desk] === id) return prev;
+      return { ...prev, activeIds: { ...prev.activeIds, [pane.desk]: id } };
+    });
+  }, []);
+
+  const renameTerminal = useCallback((id: string, title: string) => {
+    setState((prev) => ({
+      ...prev,
+      terminals: prev.terminals.map((t) => (t.id === id ? { ...t, title } : t)),
+    }));
+  }, []);
+
+  const moveTerminal = useCallback((id: string, desk: string, placement?: Placement) => {
+    setState((prev) => {
+      const pane = prev.terminals.find((t) => t.id === id);
+      return pane ? relocate(prev, pane, desk, placement) : prev;
+    });
   }, []);
 
   const resizeSplit = useCallback((splitId: string, ratio: number) => {
-    setState((prev) => ({ ...prev, layout: setRatio(prev.layout, splitId, ratio) }));
+    setState((prev) => ({
+      ...prev,
+      layouts: { ...prev.layouts, [prev.desk]: setRatio(prev.layouts[prev.desk] ?? null, splitId, ratio) },
+    }));
   }, []);
 
   const setMaximized = useCallback((maximized: boolean) => {
     setState((prev) => (prev.maximized === maximized ? prev : { ...prev, maximized }));
+  }, []);
+
+  const setDesk = useCallback((desk: string) => {
+    setState((prev) => (prev.desk === desk ? prev : { ...prev, desk }));
   }, []);
 
   const value = useMemo(() => {
@@ -131,9 +232,25 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     const terminals = state.terminals.filter(
       (t, index, list) => list.findIndex((other) => other.id === t.id) === index,
     );
-    const layout = reconcileLayout(state.layout, terminals.map((t) => t.id));
-    return { ...state, terminals, layout, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized };
-  }, [state, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized]);
+    const deskTerminals = terminals.filter((t) => t.desk === state.desk);
+    const layout = reconcileLayout(state.layouts[state.desk] ?? null, deskTerminals.map((t) => t.id));
+    return {
+      terminals,
+      desk: state.desk,
+      deskTerminals,
+      layout,
+      activeId: state.activeIds[state.desk] ?? null,
+      maximized: state.maximized,
+      openTerminal,
+      closeTerminal,
+      setActiveId,
+      renameTerminal,
+      moveTerminal,
+      resizeSplit,
+      setMaximized,
+      setDesk,
+    };
+  }, [state, openTerminal, closeTerminal, setActiveId, renameTerminal, moveTerminal, resizeSplit, setMaximized, setDesk]);
   return <TerminalsContext.Provider value={value}>{children}</TerminalsContext.Provider>;
 }
 

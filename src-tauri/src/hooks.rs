@@ -15,7 +15,16 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Eventos de Claude Code que se escuchan.
-const EVENTS: [&str; 3] = ["UserPromptSubmit", "Stop", "Notification"];
+const EVENTS: [&str; 5] = [
+    "UserPromptSubmit",
+    "Stop",
+    "Notification",
+    "PreToolUse",
+    "PostToolUse",
+];
+/// Herramientas con las que Claude se detiene a preguntarte algo. Solo para ellas se
+/// escuchan PreToolUse/PostToolUse (escuchar todas lanzaría el script en cada paso).
+const ASK_TOOLS: &str = "AskUserQuestion|ExitPlanMode";
 /// Texto que identifica nuestras entradas dentro del archivo de ajustes.
 const MARKER: &str = "planner-hook";
 
@@ -45,6 +54,18 @@ fn hook_command() -> Result<String, String> {
     Ok(format!(
         "powershell -NoProfile -ExecutionPolicy Bypass -File \"{path}\""
     ))
+}
+
+/// Archivo de ajustes con solo nuestros hooks, para pasarlo a `claude --settings`.
+/// Así cualquier agente abierto desde la app reporta su estado sin tocar el proyecto.
+/// El comando es idéntico al que se instala por proyecto, y Claude Code no repite
+/// comandos de hook iguales, así que tener ambos no duplica avisos.
+pub fn agent_settings_file() -> Result<String, String> {
+    let mut settings = Map::new();
+    add_ours(&mut settings, &hook_command()?)?;
+    let path = app_dir()?.join("hooks").join("agent-settings.json");
+    write_settings(&path, &settings)?;
+    Ok(path.to_string_lossy().to_string())
 }
 
 /// ¿Esta entrada de hooks es de Planner?
@@ -93,7 +114,11 @@ fn add_ours(settings: &mut Map<String, Value>, command: &str) -> Result<(), Stri
             .or_insert_with(|| json!([]))
             .as_array_mut()
             .ok_or_else(|| format!("hooks.{event} no es una lista"))?;
-        entries.push(json!({ "hooks": [{ "type": "command", "command": command }] }));
+        let mut entry = json!({ "hooks": [{ "type": "command", "command": command }] });
+        if event.ends_with("ToolUse") {
+            entry["matcher"] = json!(ASK_TOOLS);
+        }
+        entries.push(entry);
     }
     Ok(())
 }
@@ -180,8 +205,13 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
         "UserPromptSubmit" => "working",
         "Stop" => "done",
         "Notification" => "waiting",
+        // Claude abrió una pregunta (o pide aprobar un plan): te necesita.
+        "PreToolUse" => "waiting",
+        // Ya le respondiste: sigue trabajando.
+        "PostToolUse" => "working",
         _ => return None,
     };
+    let is_question = value.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse");
     let text_of = |key: &str| {
         value
             .get(key)
@@ -192,7 +222,11 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
     Some(ClaudeState {
         session_id: text_of("session_id"),
         state,
-        message: text_of("message"),
+        message: if is_question {
+            "Claude tiene una pregunta para ti.".to_string()
+        } else {
+            text_of("message")
+        },
         cwd: text_of("cwd"),
     })
 }
@@ -311,6 +345,16 @@ mod tests {
         assert_eq!(waiting.session_id, "abc");
         assert_eq!(waiting.message, "Claude needs your permission");
         assert_eq!(parse_signal(r#"{"hook_event_name":"Stop","session_id":"abc"}"#).unwrap().state, "done");
+        let question = parse_signal(
+            r#"{"hook_event_name":"PreToolUse","session_id":"abc","tool_name":"AskUserQuestion"}"#,
+        )
+        .unwrap();
+        assert_eq!(question.state, "waiting");
+        assert!(!question.message.is_empty());
+        assert_eq!(
+            parse_signal(r#"{"hook_event_name":"PostToolUse","session_id":"abc"}"#).unwrap().state,
+            "working"
+        );
         assert!(parse_signal(r#"{"hook_event_name":"OtroEvento"}"#).is_none());
         assert!(parse_signal("no es json").is_none());
     }

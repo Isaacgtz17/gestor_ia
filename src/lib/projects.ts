@@ -62,6 +62,30 @@ export function addManualProject(config: AppConfig, path: string): AppConfig {
   };
 }
 
+/** ¿El usuario ya acomodó los proyectos a mano? Si no, se muestran por orden alfabético. */
+export function hasManualOrder(config: AppConfig): boolean {
+  return config.projectOrder === "manual";
+}
+
+/** Proyectos en el orden en que se muestran: el elegido a mano o, si no hay, alfabético. */
+export function orderedProjects(config: AppConfig): ProjectEntry[] {
+  return hasManualOrder(config)
+    ? config.projects
+    : [...config.projects].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Mueve un proyecto al lugar de otro (arrastrar y soltar) y deja el orden guardado. */
+export function moveProject(config: AppConfig, fromPath: string, toPath: string): AppConfig {
+  const list = orderedProjects(config);
+  const from = list.findIndex((p) => p.path === fromPath);
+  const to = list.findIndex((p) => p.path === toPath);
+  if (from < 0 || to < 0 || from === to) return config;
+  const projects = [...list];
+  const [moved] = projects.splice(from, 1);
+  projects.splice(to, 0, moved);
+  return { ...config, projects, projectOrder: "manual" };
+}
+
 export function setProjectHidden(config: AppConfig, path: string, hidden: boolean): AppConfig {
   return {
     ...config,

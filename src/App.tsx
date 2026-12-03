@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Placeholder from "./components/Placeholder";
 import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
@@ -16,11 +16,13 @@ import {
   addManualProject,
   detectClaudeProjects,
   mergeDetected,
+  moveProject,
+  orderedProjects,
   setProjectHidden,
   watchProject,
 } from "./lib/projects";
 import { applyTheme } from "./lib/theme";
-import { GLOBAL_VIEWS, type ActiveView } from "./lib/views";
+import { GLOBAL_VIEWS, moveTab, visibleTabs, type ActiveView } from "./lib/views";
 
 export default function App() {
   return (
@@ -31,7 +33,7 @@ export default function App() {
 }
 
 function AppShell() {
-  const { terminals, maximized, setMaximized, openTerminal } = useTerminals();
+  const { deskTerminals, maximized, setMaximized, setDesk, openTerminal } = useTerminals();
   const [searching, setSearching] = useState(false);
 
   // Ctrl+K abre la búsqueda global desde cualquier parte, incluso con el foco en una terminal.
@@ -50,6 +52,8 @@ function AppShell() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<ActiveView>({ kind: "global", id: "week" });
+  /** Vista en la que se estaba antes de abrir Ajustes. */
+  const beforeSettings = useRef<{ view: ActiveView; maximized: boolean } | null>(null);
 
   // Carga inicial: configuración global + proyectos nuevos detectados en ~/.claude/projects.
   useEffect(() => {
@@ -80,6 +84,11 @@ function AppShell() {
   useEffect(() => {
     watchProject(activePath).catch((e) => setError(String(e)));
   }, [activePath]);
+
+  // Cada proyecto tiene su propio escritorio de paneles: al cambiar de proyecto, cambia el escritorio.
+  useEffect(() => {
+    setDesk(activePath ?? "");
+  }, [activePath, setDesk]);
 
   /** Actualiza la configuración en memoria y la persiste en disco. */
   function updateConfig(next: AppConfig) {
@@ -155,9 +164,19 @@ function AppShell() {
     }
   }
 
+  const inSettings = active.kind === "global" && active.id === "settings";
+
   function openSettings() {
+    // Se recuerda dónde estabas para volver ahí al cerrar Ajustes.
+    if (!inSettings) beforeSettings.current = { view: active, maximized };
     setActive({ kind: "global", id: "settings" });
     setMaximized(false);
+  }
+
+  function closeSettings() {
+    const back = beforeSettings.current ?? { view: { kind: "global", id: "week" } as ActiveView, maximized: false };
+    setActive(back.view);
+    setMaximized(back.maximized);
   }
 
   /** Desde una vista global: abrir el proyecto directo en su tablero de tareas. */
@@ -169,10 +188,17 @@ function AppShell() {
   return (
     <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
       <Sidebar
-        projects={config.projects}
+        projects={orderedProjects(config)}
+        onMove={(from, to) => updateConfig(moveProject(config, from, to))}
         active={active}
         theme={config.theme}
         onSelect={(view) => {
+          // El engrane abre Ajustes; si ya están abiertos, los cierra.
+          if (view.kind === "global" && view.id === "settings") {
+            if (inSettings) closeSettings();
+            else openSettings();
+            return;
+          }
           setActive(view);
           // Un proyecto se abre en su escritorio, salvo que se pida una pestaña concreta;
           // las vistas globales necesitan toda el área.
@@ -196,11 +222,11 @@ function AppShell() {
             <ProjectTabs
               key={activeProject.path}
               project={activeProject}
+              tabs={visibleTabs(config)}
+              onMoveTab={(from, to) => updateConfig(moveTab(config, from, to))}
               compact={compact}
-              paneCount={terminals.length}
+              paneCount={deskTerminals.length}
               initialTab={active.kind === "project" ? active.tab : undefined}
-              reportSettings={config.reports}
-              onOpenSettings={openSettings}
               onRestore={() => setMaximized(false)}
               onDesktop={() => setMaximized(true)}
             />
@@ -209,9 +235,13 @@ function AppShell() {
           ) : activeGlobal?.id === "week" ? (
             <WeekView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
           ) : activeGlobal?.id === "reports" ? (
-            <ReportsView projectPath={null} settings={config.reports} onOpenSettings={openSettings} />
+            <ReportsView
+              projects={orderedProjects(config).filter((p) => !p.hidden)}
+              settings={config.reports}
+              onOpenSettings={openSettings}
+            />
           ) : active.kind === "global" && active.id === "settings" ? (
-            <SettingsView config={config} onChange={updateConfig} />
+            <SettingsView config={config} onChange={updateConfig} onClose={closeSettings} />
           ) : (
             <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
           )}

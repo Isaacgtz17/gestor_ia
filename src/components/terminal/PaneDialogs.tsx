@@ -3,11 +3,14 @@ import { createDoc, docTitle, listDocs, type DocFolder, type DocInfo } from "../
 import { button, buttonPrimary, input, label } from "../../lib/ui";
 
 /** Tipos de documento que se pueden abrir como panel. */
-export const DOC_KINDS: { folder: DocFolder; label: string; icon: string }[] = [
-  { folder: "notas", label: "Nota", icon: "▤" },
-  { folder: "diagramas", label: "Diagrama", icon: "◇" },
-  { folder: "pizarron", label: "Pizarrón", icon: "✎" },
-  { folder: "ideas", label: "Idea", icon: "✦" },
+export const DOC_KINDS: { folder: DocFolder; label: string; icon: string; create: boolean }[] = [
+  { folder: "notas", label: "Nota", icon: "▤", create: true },
+  // Los diagramas ya no se crean como tipo aparte (para dibujar está el pizarrón, y una nota
+  // admite bloques Mermaid). Los que ya existan se siguen pudiendo abrir.
+  { folder: "diagramas", label: "Diagrama", icon: "◇", create: false },
+  { folder: "pizarron", label: "Pizarrón", icon: "✎", create: true },
+  // Las ideas nacen desde el pizarrón, no desde el menú.
+  { folder: "ideas", label: "Idea", icon: "✦", create: false },
 ];
 
 const overlay = "fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-6";

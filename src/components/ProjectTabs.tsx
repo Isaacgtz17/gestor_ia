@@ -1,6 +1,15 @@
-import { useState } from "react";
-import type { ProjectEntry, ReportsConfig } from "../lib/config";
-import ReportsView from "./ReportsView";
+import {
+  closestCenter,
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { useState, type ReactNode } from "react";
+import type { ProjectEntry } from "../lib/config";
 import { newDocContent } from "../lib/docs";
 import { PROJECT_TABS, type ProjectTabId } from "../lib/views";
 import ClaudeTab from "./claude/ClaudeTab";
@@ -11,18 +20,48 @@ import TimeTab from "./time/TimeTab";
 import DocsTab, { type DocFolderOption } from "./docs/DocsTab";
 import WhiteboardTab from "./whiteboard/WhiteboardTab";
 
-// Notas muestra también las ideas enviadas desde el pizarrón.
+// Notas muestra también las ideas enviadas desde el pizarrón y los diagramas (Mermaid) que
+// ya existieran: la pestaña Diagramas se quitó porque para dibujar está el pizarrón.
 const NOTE_FOLDERS: DocFolderOption[] = [
   { id: "notas", label: "Notas" },
   { id: "ideas", label: "Ideas" },
+  { id: "diagramas", label: "Diagramas" },
 ];
-const DIAGRAM_FOLDERS: DocFolderOption[] = [{ id: "diagramas", label: "Diagramas" }];
 
 const noteTemplate = (title: string) => newDocContent("notas", title);
-const diagramTemplate = (title: string) => newDocContent("diagramas", title);
+
+/** Pestaña de la barra que se puede arrastrar para cambiarla de lugar. */
+function SortableTab({ id, children }: { id: string; children: ReactNode }) {
+  const drag = useDraggable({ id });
+  const drop = useDroppable({ id });
+  return (
+    <div
+      ref={(node) => {
+        drag.setNodeRef(node);
+        drop.setNodeRef(node);
+      }}
+      {...drag.listeners}
+      style={{
+        // Solo se mueve en horizontal, siguiendo al cursor.
+        transform: drag.transform ? `translateX(${drag.transform.x}px)` : undefined,
+        position: "relative",
+        zIndex: drag.isDragging ? 10 : undefined,
+        opacity: drag.isDragging ? 0.7 : undefined,
+      }}
+      // La línea naranja marca dónde quedará la pestaña al soltarla.
+      className={`shrink-0 ${drop.isOver && !drag.isDragging ? "shadow-[-2px_0_0_0_#c2410c]" : ""}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 interface Props {
   project: ProjectEntry;
+  /** Pestañas a mostrar, ya en el orden elegido por el usuario. */
+  tabs: { id: ProjectTabId; label: string }[];
+  /** Mueve una pestaña al lugar de otra (arrastrar y soltar). */
+  onMoveTab: (from: string, to: string) => void;
   /**
    * Las terminales están maximizadas: solo se muestra una barra compacta con el
    * nombre del proyecto y las pestañas, sin contenido.
@@ -36,30 +75,38 @@ interface Props {
   paneCount: number;
   /** Pestaña con la que se abre el proyecto. */
   initialTab?: ProjectTabId;
-  reportSettings: ReportsConfig;
-  onOpenSettings: () => void;
 }
 
 /** Área de un proyecto: encabezado, barra de pestañas y contenido de la pestaña activa. */
 export default function ProjectTabs({
   project,
+  tabs,
+  onMoveTab,
   compact,
   onRestore,
   onDesktop,
   paneCount,
   initialTab,
-  reportSettings,
-  onOpenSettings,
 }: Props) {
   const [activeTab, setActiveTab] = useState<ProjectTabId>(initialTab ?? "tasks");
   const current = PROJECT_TABS.find((t) => t.id === activeTab) ?? PROJECT_TABS[0];
+  /** Dentro de la pestaña Tiempo: el plan (calendario) o las horas trabajadas. */
+  const [timeView, setTimeView] = useState<"plan" | "hours">("plan");
+  // Arrastrar solo empieza tras mover unos píxeles, para que un clic normal siga siendo clic.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  function handleDragEnd(event: DragEndEvent) {
+    const from = String(event.active.id);
+    const to = event.over ? String(event.over.id) : null;
+    if (to && to !== from) onMoveTab(from, to);
+  }
 
   const desktopButton = (
     <button
       key="desktop"
-      title="Escritorio: terminales, Claude, notas, diagramas y pizarrones en paneles"
+      title="Escritorio: terminales, Claude, notas y pizarrones en paneles"
       onClick={onDesktop}
-      className={`${compact ? "" : "-mb-px"} shrink-0 border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
+      className={`shrink-0 border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
         compact
           ? "border-orange-700 font-bold text-orange-800 dark:text-orange-400"
           : "border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
@@ -72,15 +119,15 @@ export default function ProjectTabs({
     </button>
   );
 
-  const tabButtons = PROJECT_TABS.map((tab) => (
+  const tabButtons = tabs.map((tab) => (
+    <SortableTab key={tab.id} id={tab.id}>
     <button
-      key={tab.id}
-      title={compact ? `Ver ${tab.label} a pantalla completa (los paneles siguen abiertos)` : undefined}
+      title={`${tab.label} · arrastra para cambiarla de lugar (mostrar u ocultar pestañas: Ajustes)`}
       onClick={() => {
         setActiveTab(tab.id);
         if (compact) onRestore();
       }}
-      className={`${compact ? "" : "-mb-px"} shrink-0 border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
+      className={`shrink-0 border-b-2 px-3 py-1.5 text-xs uppercase tracking-wide ${
         tab.id === activeTab && !compact
           ? "border-orange-700 font-bold text-orange-800 dark:text-orange-400"
           : "border-transparent text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
@@ -88,57 +135,72 @@ export default function ProjectTabs({
     >
       {tab.label}
     </button>
+    </SortableTab>
   ));
 
-  if (compact) {
-    return (
-      <div className="flex items-center gap-3 px-3">
-        <span className="shrink-0 text-sm font-bold text-stone-900 dark:text-stone-100" title={project.path}>
-          {project.name}
-        </span>
-        <div className="flex min-w-0 gap-0.5 overflow-hidden">
-          {desktopButton}
+  // La misma barra en el escritorio y en las pestañas: así nada salta de lugar al cambiar.
+  // (La ruta completa del proyecto sale al dejar el ratón sobre su nombre.)
+  const bar = (
+    <div className="flex shrink-0 items-center gap-3 px-3">
+      <span className="shrink-0 text-sm font-bold text-stone-900 dark:text-stone-100" title={project.path}>
+        {project.name}
+      </span>
+      <div className="flex min-w-0 gap-0.5 overflow-hidden">
+        {desktopButton}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           {tabButtons}
-        </div>
+        </DndContext>
       </div>
-    );
-  }
+    </div>
+  );
+
+  if (compact) return bar;
 
   return (
     <div className="flex h-full flex-col">
-      <header className="px-4 pt-3">
-        <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">{project.name}</h1>
-        <p className="truncate text-[11px] text-stone-500">{project.path}</p>
-      </header>
-
-      <div className="mt-2 flex gap-0.5 border-b border-stone-300 px-3 dark:border-stone-700">
-        {desktopButton}
-        {tabButtons}
-      </div>
+      {bar}
+      <div className="shrink-0 border-b border-stone-300 dark:border-stone-700" />
 
       <div className="min-h-0 flex-1">
         {activeTab === "tasks" ? (
           <TasksTab projectPath={project.path} />
         ) : activeTab === "timeline" ? (
-          <TimelineTab projectPath={project.path} />
+          <div className="flex h-full flex-col">
+            <div className="flex shrink-0 gap-1 px-3 pt-2">
+              {(
+                [
+                  ["plan", "Plan", "Calendario de tareas e hitos: qué toca y cuándo"],
+                  ["hours", "Horas trabajadas", "Tiempo real por tarea: cronómetro y sesiones de Claude"],
+                ] as const
+              ).map(([id, text, help]) => (
+                <button
+                  key={id}
+                  title={help}
+                  onClick={() => setTimeView(id)}
+                  className={`border px-3 py-1 text-xs ${
+                    timeView === id
+                      ? "border-orange-700 bg-orange-700 text-white"
+                      : "border-stone-400 text-stone-600 hover:text-stone-900 dark:border-stone-600 dark:text-stone-400 dark:hover:text-stone-100"
+                  }`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1">
+              {timeView === "plan" ? (
+                <TimelineTab projectPath={project.path} />
+              ) : (
+                <TimeTab projectPath={project.path} />
+              )}
+            </div>
+          </div>
         ) : activeTab === "claude" ? (
           <ClaudeTab projectPath={project.path} projectName={project.name} />
         ) : activeTab === "notes" ? (
           <DocsTab key="notes" projectPath={project.path} folders={NOTE_FOLDERS} template={noteTemplate} />
-        ) : activeTab === "diagrams" ? (
-          <DocsTab
-            key="diagrams"
-            projectPath={project.path}
-            folders={DIAGRAM_FOLDERS}
-            template={diagramTemplate}
-            allowMermaidImport
-          />
         ) : activeTab === "whiteboard" ? (
           <WhiteboardTab projectPath={project.path} />
-        ) : activeTab === "time" ? (
-          <TimeTab projectPath={project.path} />
-        ) : activeTab === "reports" ? (
-          <ReportsView projectPath={project.path} settings={reportSettings} onOpenSettings={onOpenSettings} />
         ) : (
           <Placeholder title={current.label} stage={current.stage} />
         )}
