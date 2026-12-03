@@ -264,13 +264,13 @@ export default function Sidebar({
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-900">
       <div className="flex items-center border-b border-stone-300 dark:border-stone-700">
-        <span className="flex-1 px-3 py-2 text-sm font-bold tracking-widest text-orange-800 dark:text-orange-500">
+        <span className="flex-1 px-3 py-2 text-sm font-bold tracking-widest whitespace-nowrap text-orange-800 dark:text-orange-500">
           [ BRAKT ]
         </span>
         {attention.length > 0 && (
           <button
             title={`Esperan respuesta: ${waiting.length} · Terminaron: ${attention.length - waiting.length}. Ir al siguiente (Alt+E)`}
-            className={`px-2 text-xs font-bold ${
+            className={`shrink-0 px-2 text-xs font-bold whitespace-nowrap ${
               waiting.length > 0 ? "animate-pulse text-amber-500 hover:text-amber-400" : "text-green-500 hover:text-green-400"
             }`}
             onClick={goToWaiting}
@@ -280,9 +280,9 @@ export default function Sidebar({
         )}
         <span
           title={"Buscar en todo: tareas, notas, conversaciones y proyectos\n\nAtajos:\nAlt+1…9  ir a un panel del proyecto\nAlt+N  nuevo agente\nAlt+A  agente aislado (su propia copia)\nAlt+T  nueva terminal\nAlt+E  ir al agente que espera o terminó\nAlt+↑ / ↓  cambiar de proyecto"}
-          className="px-3 text-[11px] text-stone-500"
+          className="shrink-0 pr-3 pl-1 text-[11px] whitespace-nowrap text-stone-500"
         >
-          Ctrl+K busca
+          Ctrl+K
         </span>
       </div>
 
