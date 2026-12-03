@@ -38,6 +38,12 @@ export interface GitOverview {
   status: GitStatus;
   commits: GitCommit[];
   branches: GitBranch[];
+  /** `.planner/` ya entró a algún commit del repositorio. */
+  plannerTracked: boolean;
+  /** Archivos con pinta de credenciales que git ya versiona. */
+  secretsTracked: string[];
+  /** Archivos con pinta de credenciales sin versionar ni ignorar. */
+  secretsLoose: string[];
 }
 
 export interface PullRequest {

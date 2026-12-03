@@ -65,11 +65,34 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   if (!overview) return <p className="p-4 text-xs text-stone-500">Leyendo git…</p>;
   if (!overview.isRepo) return <p className="p-4 text-xs text-stone-500">Este proyecto no usa git.</p>;
 
-  const { status, commits, branches } = overview;
+  const { status, commits, branches, plannerTracked, secretsTracked, secretsLoose } = overview;
+  const risky = plannerTracked || secretsTracked.length > 0 || secretsLoose.length > 0;
   const dirty = status.modified + status.untracked + status.conflicts;
 
   return (
     <div className="h-full overflow-y-auto p-4 text-stone-800 dark:text-stone-200">
+      {risky && (
+        <section className="mb-5 border border-red-600 px-3 py-2 text-xs">
+          <h2 className="mb-1 font-bold uppercase tracking-widest text-red-600">! Cuidado</h2>
+          {secretsTracked.length > 0 && (
+            <p title="Pídele a un agente: saca estos archivos de git sin borrarlos (git rm --cached) e ignóralos. Si ya se subieron, cambia esas credenciales.">
+              <span className="text-red-600">En git, con pinta de credenciales:</span> {secretsTracked.join(", ")}
+            </p>
+          )}
+          {secretsLoose.length > 0 && (
+            <p title="No están ignorados: entrarían con el próximo «git add». Agrégalos al .gitignore.">
+              <span className="text-amber-600">Sin ignorar, con pinta de credenciales:</span> {secretsLoose.join(", ")}
+            </p>
+          )}
+          {plannerTracked && (
+            <p title="Brakt ya ignora .planner/, pero lo que entró a un commit sigue en git. Pídele a un agente: git rm -r --cached .planner">
+              <span className="text-amber-600">.planner/ está dentro de git:</span> tus reportes y notas se suben
+              con cada push.
+            </p>
+          )}
+        </section>
+      )}
+
       <Section title="Estado">
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
           <span className="font-bold text-orange-700 dark:text-orange-500">

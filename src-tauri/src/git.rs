@@ -57,6 +57,12 @@ pub struct GitOverview {
     pub status: GitStatus,
     pub commits: Vec<GitCommit>,
     pub branches: Vec<GitBranch>,
+    /// `.planner/` ya entró a algún commit: ignorarlo no basta, hay que sacarlo del repositorio.
+    pub planner_tracked: bool,
+    /// Archivos con pinta de credenciales que git ya versiona (se suben con el próximo push).
+    pub secrets_tracked: Vec<String>,
+    /// Archivos con pinta de credenciales sin versionar y sin ignorar (entrarían con `git add`).
+    pub secrets_loose: Vec<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -117,6 +123,26 @@ fn parse_status(text: &str) -> GitStatus {
         }
     }
     status
+}
+
+/// ¿El archivo parece guardar credenciales? Por nombre: `.env` y variantes, llaves y certificados.
+fn is_secret_name(path: &str) -> bool {
+    let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_ascii_lowercase();
+    if name == ".env" || name.starts_with(".env.") {
+        return ![".example", ".sample", ".template", ".dist"].iter().any(|end| name.ends_with(end));
+    }
+    [".pem", ".key", ".pfx", ".p12"].iter().any(|end| name.ends_with(end))
+        || ["id_rsa", "id_ed25519", "credentials.json"].contains(&name.as_str())
+}
+
+/// Archivos sin versionar (líneas `? ruta` del estado) que parecen credenciales.
+fn loose_secrets(status_text: &str) -> Vec<String> {
+    status_text
+        .lines()
+        .filter_map(|line| line.strip_prefix("? "))
+        .filter(|path| is_secret_name(path))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Lee la salida de `git log` con los campos separados por `SEP`.
@@ -190,9 +216,16 @@ pub fn git_overview(project_path: String) -> GitOverview {
     if git(path, &["rev-parse", "--is-inside-work-tree"]).is_none() {
         return GitOverview::default();
     }
-    let status = git(path, &["status", "--porcelain=v2", "--branch"])
-        .map(|text| parse_status(&text))
-        .unwrap_or_default();
+    let status_text = git(path, &["status", "--porcelain=v2", "--branch"]).unwrap_or_default();
+    let status = parse_status(&status_text);
+    let tracked = git(path, &["ls-files"]).unwrap_or_default();
+    let planner_tracked = tracked.lines().any(|file| file.starts_with(".planner/"));
+    let secrets_tracked: Vec<String> = tracked
+        .lines()
+        .filter(|file| is_secret_name(file))
+        .take(20)
+        .map(str::to_string)
+        .collect();
     let commits = git(
         path,
         &[
@@ -232,6 +265,9 @@ pub fn git_overview(project_path: String) -> GitOverview {
         status,
         commits,
         branches,
+        planner_tracked,
+        secrets_tracked,
+        secrets_loose: loose_secrets(&status_text),
     }
 }
 
@@ -277,6 +313,17 @@ mod tests {
         assert_eq!(status.upstream.as_deref(), Some("origin/main"));
         assert_eq!((status.ahead, status.behind), (2, 1));
         assert_eq!((status.modified, status.conflicts, status.untracked), (2, 1, 1));
+    }
+
+    #[test]
+    fn spots_files_that_look_like_credentials() {
+        for path in [".env", "api/.env.local", "llave.pem", "ssh/id_rsa", "x/credentials.json"] {
+            assert!(is_secret_name(path), "{path}");
+        }
+        for path in [".env.example", "src/env.ts", "README.md", "keys/", "monkey.txt"] {
+            assert!(!is_secret_name(path), "{path}");
+        }
+        assert_eq!(loose_secrets("# branch.head main\n? .env\n? nota.txt\n1 .M x .env.local\n"), vec![".env"]);
     }
 
     #[test]

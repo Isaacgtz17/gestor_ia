@@ -29,6 +29,8 @@ pub fn watch_project(
         // Proyecto sin inicializar: se vuelve a llamar después de crear `.planner/`.
         return Ok(());
     }
+    // Los datos de la app y los `.env` no deben llegar a git.
+    crate::project::ignore_private_files(&project_path);
 
     let payload = project_path.clone();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {

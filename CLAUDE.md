@@ -86,6 +86,10 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   atención (`request_user_attention`): continua cuando un agente espera, breve cuando terminó.
 - **Tarea y agente**: la tarjeta de una tarea muestra la marca de su agente (la última sesión de
   `task.conversaciones`, creada con "Trabajar con Claude"); clic va a su panel o reanuda la sesión.
+- **Lo privado no va a git**: al abrir un proyecto (`watch_project`), `ignore_private_files`
+  anota `.planner/`, `.env` y `.env.*` en `.git/info/exclude` (local, no toca el `.gitignore`).
+  No deshace lo ya confirmado: la pestaña Git avisa en rojo si `.planner/` o archivos con pinta
+  de credenciales (`is_secret_name`) están versionados o sin ignorar.
 - **Agentes aislados** (⑂, Alt+A): `isolatedAgentOptions` abre `claude --worktree brakt-xxxx`.
   Claude Code crea la copia en `<proyecto>/.claude/worktrees/<nombre>` (rama `worktree-<nombre>`)
   y guarda la sesión bajo la carpeta de esa copia, no la del proyecto: por eso `TerminalView`
