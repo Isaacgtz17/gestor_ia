@@ -425,8 +425,9 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               {mosaic && (
                 <div
                   onContextMenu={(e) => showMenu(e, t)}
-                  className={`flex shrink-0 items-center border-b border-stone-800 text-[11px] ${
-                    t.id === activeId ? "bg-stone-900 text-orange-400" : "text-stone-500"
+                  // Mismo fondo que la terminal: el encabezado no debe verse como una franja aparte.
+                  className={`flex shrink-0 items-center bg-stone-950 text-[11px] ${
+                    t.id === activeId ? "text-orange-400" : "text-stone-600"
                   }`}
                 >
                   <span className="min-w-0 flex-1 truncate px-2 py-0.5">
@@ -480,28 +481,35 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                     left: percent(parent.x + parent.w * ratio),
                     top: percent(parent.y),
                     height: percent(parent.h),
-                    width: 5,
+                    width: 7,
                     transform: "translateX(-50%)",
                   }
                 : {
                     top: percent(parent.y + parent.h * ratio),
                     left: percent(parent.x),
                     width: percent(parent.w),
-                    height: 5,
+                    height: 7,
                     transform: "translateY(-50%)",
                   };
             return (
               <div
                 key={divider.splitId}
                 title="Arrastra para repartir el espacio"
-                className={`absolute z-10 bg-stone-700 hover:bg-orange-700 ${
+                // Zona de agarre cómoda pero invisible; lo único que se ve es una línea fina.
+                className={`group absolute z-10 flex items-center justify-center ${
                   direction === "row" ? "cursor-col-resize" : "cursor-row-resize"
                 }`}
                 style={style}
                 onPointerDown={(e) => onDividerDown(e, divider)}
                 onPointerMove={onDividerMove}
                 onPointerUp={() => (dividerDrag.current = null)}
-              />
+              >
+                <div
+                  className={`bg-stone-800 group-hover:bg-orange-700 ${
+                    direction === "row" ? "h-full w-px group-hover:w-0.5" : "h-px w-full group-hover:h-0.5"
+                  }`}
+                />
+              </div>
             );
           })}
       </div>
