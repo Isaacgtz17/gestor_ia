@@ -4,6 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { listSessions } from "../../lib/claude";
+import { markAnswered } from "../../lib/extras";
 import {
   ptyKill,
   ptyResize,
@@ -35,6 +36,9 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<() => void>(() => {});
+  // La sesión de Claude puede cambiar con el panel ya abierto (p. ej. `claude` escrito a mano).
+  const sessionRef = useRef(terminal.sessionId);
+  sessionRef.current = terminal.sessionId;
   // Un panel recordado de la vez anterior no lanza su proceso hasta que se ve por primera vez.
   const [started, setStarted] = useState(!terminal.restored);
 
@@ -124,6 +128,8 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
     const dataSubscription = term.onData((data) => {
       if (spawned) ptyWrite(ptyId, data).catch(() => {});
       else early += data;
+      // Enter o una opción numerada: así se contestan los permisos y preguntas de Claude.
+      if (sessionRef.current && /^[\r1-9]$/.test(data)) markAnswered(sessionRef.current);
     });
     // Permite que otras partes de la app (p. ej. "Enviar a Claude") escriban en esta terminal.
     const unregisterSender = registerTerminalSender(terminal.id, (text) => {

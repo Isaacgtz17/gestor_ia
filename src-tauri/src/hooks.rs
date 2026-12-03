@@ -196,6 +196,12 @@ struct ClaudeState {
     pane: String,
 }
 
+/// Primera línea con texto, recortada: lo justo para mostrar junto al agente.
+fn one_line(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
+    line.chars().take(160).collect()
+}
+
 fn parse_signal(text: &str) -> Option<ClaudeState> {
     let wrapper: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     // El script envuelve el aviso de Claude Code en {"pane", "event"}; también se acepta suelto.
@@ -217,7 +223,8 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
         "SessionEnd" => "ended",
         _ => return None,
     };
-    let is_question = value.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse");
+    let event = value.get("hook_event_name").and_then(Value::as_str).unwrap_or_default();
+    let is_question = event == "PreToolUse";
     let text_of = |key: &str| {
         value
             .get(key)
@@ -229,9 +236,19 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
         session_id: text_of("session_id"),
         state,
         message: if is_question {
-            "Claude tiene una pregunta para ti.".to_string()
+            // La pregunta misma, si viene; si no, un texto genérico.
+            value
+                .pointer("/tool_input/questions/0/question")
+                .and_then(Value::as_str)
+                .map(one_line)
+                .unwrap_or_else(|| "Claude tiene una pregunta para ti.".to_string())
         } else if ended {
             text_of("reason")
+        } else if event == "UserPromptSubmit" {
+            // Lo que le encargaste: sirve para saber en qué anda.
+            one_line(&text_of("prompt"))
+        } else if event == "Stop" {
+            one_line(&text_of("last_assistant_message"))
         } else {
             text_of("message")
         },
@@ -286,6 +303,18 @@ pub fn start_signal_poller(app: AppHandle) {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
+            // Si estás en otra ventana, el botón de la barra de tareas parpadea: sin parar cuando
+            // un agente te espera, un momento cuando solo terminó.
+            if !focused {
+                let attention = match state.state {
+                    "waiting" => Some(tauri::UserAttentionType::Critical),
+                    "done" => Some(tauri::UserAttentionType::Informational),
+                    _ => None,
+                };
+                if let (Some(kind), Some(window)) = (attention, app.get_webview_window("main")) {
+                    let _ = window.request_user_attention(Some(kind));
+                }
+            }
             match state.state {
                 "waiting" => {
                     let body = if state.message.is_empty() {
@@ -369,6 +398,16 @@ mod tests {
         .unwrap();
         assert_eq!(question.state, "waiting");
         assert!(!question.message.is_empty());
+        let asked = parse_signal(
+            r#"{"hook_event_name":"PreToolUse","session_id":"abc","tool_input":{"questions":[{"question":"¿Uso SQLite?"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(asked.message, "¿Uso SQLite?");
+        let prompt = parse_signal(
+            r#"{"hook_event_name":"UserPromptSubmit","session_id":"abc","prompt":"\n  arregla el login\ny las pruebas"}"#,
+        )
+        .unwrap();
+        assert_eq!(prompt.message, "arregla el login");
         assert_eq!(
             parse_signal(r#"{"hook_event_name":"PostToolUse","session_id":"abc"}"#).unwrap().state,
             "working"

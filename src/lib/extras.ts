@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 // ---- Búsqueda global ----
 
@@ -56,24 +56,59 @@ export interface ClaudeStateEvent {
   pane: string;
 }
 
-/** Estado de cada sesión de Claude Code, por sessionId (solo en proyectos con avisos instalados). */
-export function useClaudeStates(): Record<string, ClaudeState> {
-  const [states, setStates] = useState<Record<string, ClaudeState>>({});
+/** Lo último que se sabe de un agente: su estado y una línea de contexto. */
+export interface AgentInfo {
+  state: ClaudeState;
+  /** Qué pide (si espera), qué le encargaste (si trabaja) o lo último que dijo (si terminó). */
+  message: string;
+}
+
+/** Aviso interno: el usuario contestó en la terminal de esa sesión (ver TerminalView). */
+const ANSWERED_EVENT = "brakt-agent-answered";
+
+/** Lo llama la terminal cuando se contesta un permiso o una pregunta de Claude. */
+export function markAnswered(sessionId: string) {
+  window.dispatchEvent(new CustomEvent(ANSWERED_EVENT, { detail: sessionId }));
+}
+
+/** Estado y contexto de cada agente, por sessionId. */
+export function useAgentInfo(): Record<string, AgentInfo> {
+  const [info, setInfo] = useState<Record<string, AgentInfo>>({});
   useEffect(() => {
     const unlisten = listen<ClaudeStateEvent>("claude-state", (event) => {
-      const { sessionId, state } = event.payload;
+      const { sessionId, state, message } = event.payload;
       if (!sessionId) return;
-      setStates((current) => {
-        if (state !== "ended") return { ...current, [sessionId]: state };
+      setInfo((current) => {
+        if (state !== "ended") return { ...current, [sessionId]: { state, message } };
         const { [sessionId]: _gone, ...rest } = current;
         return rest;
       });
     });
+    // Tras aprobar un permiso Claude no avisa hasta acabar el turno: se da por hecho que sigue.
+    const onAnswered = (event: Event) => {
+      const sessionId = (event as CustomEvent<string>).detail;
+      setInfo((current) =>
+        current[sessionId]?.state === "waiting"
+          ? { ...current, [sessionId]: { state: "working", message: "" } }
+          : current,
+      );
+    };
+    window.addEventListener(ANSWERED_EVENT, onAnswered);
     return () => {
       unlisten.then((stop) => stop());
+      window.removeEventListener(ANSWERED_EVENT, onAnswered);
     };
   }, []);
-  return states;
+  return info;
+}
+
+/** Solo el estado de cada agente, por sessionId. */
+export function useClaudeStates(): Record<string, ClaudeState> {
+  const info = useAgentInfo();
+  return useMemo(
+    () => Object.fromEntries(Object.entries(info).map(([id, agent]) => [id, agent.state])),
+    [info],
+  );
 }
 
 // ---- Ventanas ----

@@ -76,6 +76,16 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   un Claude escrito a mano también cuenta como agente. Cada aviso trae el panel de origen
   (variable `BRAKT_PANE` = id del PTY) y `terminals.tsx` anota en el panel qué sesión tiene
   dentro; con `SessionEnd` la terminal deja de ser agente.
+- **Qué hace cada agente**: cada aviso trae una línea de contexto (`hooks::parse_signal`: lo que
+  le encargaste, la pregunta que hace o lo último que dijo). La barra lateral solo la muestra
+  cuando el agente espera; en los demás va en la ayuda al pasar el ratón, para no ocupar espacio.
+- **"Espera" no se queda pegada**: Claude no avisa al aprobar un permiso, así que la terminal
+  avisa por su cuenta (`markAnswered`) cuando se pulsa Enter o un número en un agente que espera.
+- **Parpadeo en la barra de tareas**: si la ventana no tiene el foco, `start_signal_poller` pide
+  atención (`request_user_attention`): continua cuando un agente espera, breve cuando terminó.
+- **Atajos con Alt** (en `Sidebar.tsx`, fase de captura para ganarle a la terminal): Alt+1…9
+  panel del proyecto, Alt+N agente nuevo, Alt+T terminal nueva, Alt+E siguiente agente que espera o que terminó sin que lo hayas visto, Alt+↑/↓
+  cambiar de proyecto (salvo en el editor de notas, donde mueve el renglón). Con Ctrl no cuentan (sería AltGr).
 - **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
   lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.
 - **Editar `terminals.tsx` con la app abierta** rompe la recarga en caliente (pantalla en
@@ -132,5 +142,4 @@ Pendientes conocidos:
   arreglan bajando Excalidraw de versión. El resto se resolvió con `overrides` en `package.json`.
 - Al cerrar la app se cierran los procesos; al reabrir, los paneles vuelven y Claude se reanuda,
   pero lo que hubiera en pantalla de una terminal PowerShell se pierde.
-- La marca "espera" de un agente se queda puesta tras aprobar un permiso, hasta que termina el turno.
 - Textos de la interfaz: cortos, sin aclaraciones dentro de la etiqueta (van en el `title`).

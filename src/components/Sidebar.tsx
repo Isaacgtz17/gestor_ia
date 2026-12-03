@@ -8,10 +8,10 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
 import { emptyMeta, listConversations, saveConversation } from "../lib/claude";
-import { openCapture, useClaudeStates } from "../lib/extras";
+import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
@@ -72,7 +72,7 @@ export default function Sidebar({
 }: Props) {
   const [showHidden, setShowHidden] = useState(false);
   const { terminals, activeId, maximized, openTerminal, setActiveId, renameTerminal } = useTerminals();
-  const claudeStates = useClaudeStates();
+  const agentInfo = useAgentInfo();
   /** Agente al que se le está cambiando el nombre (doble clic). */
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
 
@@ -105,6 +105,12 @@ export default function Sidebar({
     });
   }
 
+  /** Abre una terminal PowerShell en la carpeta del proyecto. */
+  function newShell(project: ProjectEntry) {
+    onSelect({ kind: "project", path: project.path });
+    openTerminal({ kind: "shell", title: `PS ${project.name}`, projectPath: project.path });
+  }
+
   /** Guarda el nombre nuevo en el panel y, si el proyecto tiene `.planner/`, en sus conversaciones. */
   async function commitRename(agent: TerminalTab) {
     const title = renaming?.text.trim();
@@ -121,13 +127,49 @@ export default function Sidebar({
     }
   }
 
+  const infoOf = (agent: TerminalTab) => (agent.sessionId ? agentInfo[agent.sessionId] : undefined);
+  // Avisos de "terminó" que ya viste (se guarda el aviso mismo: uno nuevo vuelve a contar).
+  const [seen, setSeen] = useState<Record<string, AgentInfo>>({});
+  const isUnseenDone = (t: TerminalTab) => {
+    const info = infoOf(t);
+    return info?.state === "done" && seen[t.sessionId ?? ""] !== info;
+  };
+  // Al estar viendo un agente que terminó, su aviso queda visto.
+  const viewedPath = active.kind === "project" ? active.path : null;
+  const viewed = maximized ? terminals.find((t) => t.id === activeId && t.desk === viewedPath) : undefined;
+  const viewedInfo = viewed ? infoOf(viewed) : undefined;
+  useEffect(() => {
+    const sessionId = viewed?.sessionId;
+    if (sessionId && viewedInfo?.state === "done") {
+      setSeen((current) => (current[sessionId] === viewedInfo ? current : { ...current, [sessionId]: viewedInfo }));
+    }
+  }, [viewed?.sessionId, viewedInfo]);
+
+  /** Agentes que te necesitan, de todos los proyectos: primero los que esperan, luego los que terminaron. */
+  const waiting = terminals.filter((t) => isAgent(t) && infoOf(t)?.state === "waiting");
+  const attention = [...waiting, ...terminals.filter((t) => isAgent(t) && isUnseenDone(t))];
+
+  /** Va al siguiente agente que te necesita (después del que se está viendo, si es uno de ellos). */
+  function goToWaiting() {
+    if (attention.length === 0) return;
+    const at = attention.findIndex((t) => t.id === activeId);
+    goToAgent(attention[(at + 1) % attention.length]);
+  }
+
   /** Marca de estado de un agente. */
   function agentMark(agent: TerminalTab) {
-    const state = agent.sessionId ? claudeStates[agent.sessionId] : undefined;
+    const state = infoOf(agent)?.state;
     if (state === "waiting") {
       return <span title="Espera tu respuesta o un permiso" className="animate-pulse text-amber-500">●</span>;
     }
-    if (state === "done") return <span title="Terminó su turno" className="text-green-600">✓</span>;
+    if (state === "done") {
+      // Verde vivo mientras no lo hayas visto; apagado después.
+      return isUnseenDone(agent) ? (
+        <span title="Terminó: falta que lo veas" className="font-bold text-green-500">✓</span>
+      ) : (
+        <span title="Terminó su turno" className="text-stone-500">✓</span>
+      );
+    }
     if (state === "working") return <span title="Trabajando" className="text-sky-500">…</span>;
     return <span title="Sin actividad todavía" className="text-stone-500">○</span>;
   }
@@ -142,6 +184,58 @@ export default function Sidebar({
   // Arrastrar solo empieza tras mover unos píxeles, para que un clic normal siga siendo clic.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
+  // Atajos con Alt, para no soltar el teclado. Se guardan en una referencia para que el
+  // escucha (que se registra una sola vez) use siempre los datos del último dibujado.
+  const activePath = active.kind === "project" ? active.path : null;
+  const shortcuts = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  shortcuts.current = (event) => {
+    const key = event.key.toLowerCase();
+    if (key === "e") {
+      goToWaiting();
+      return true;
+    }
+    if (key === "arrowup" || key === "arrowdown") {
+      // En el editor de notas Alt+flecha mueve el renglón: ahí no se toca.
+      if ((event.target as HTMLElement | null)?.closest?.(".cm-editor")) return false;
+      const visible = listed.filter((p) => !p.hidden);
+      if (visible.length === 0) return true;
+      const at = visible.findIndex((p) => p.path === activePath);
+      const step = key === "arrowdown" ? 1 : -1;
+      const next = at === -1 ? 0 : (at + step + visible.length) % visible.length;
+      onSelect({ kind: "project", path: visible[next].path });
+      return true;
+    }
+    const project = projects.find((p) => p.path === activePath);
+    if (!project) return false;
+    if (key === "n") {
+      newAgent(project);
+      return true;
+    }
+    if (key === "t") {
+      newShell(project);
+      return true;
+    }
+    if (/^[1-9]$/.test(key)) {
+      const pane = panesOf(project.path)[Number(key) - 1];
+      if (pane) goToAgent(pane);
+      return true;
+    }
+    return false;
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Solo Alt: con Ctrl sería AltGr, que sirve para escribir símbolos.
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (shortcuts.current(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    // En fase de captura, para ganarle a la terminal.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
   function handleDragEnd(event: DragEndEvent) {
     const from = String(event.active.id);
     const to = event.over ? String(event.over.id) : null;
@@ -154,8 +248,19 @@ export default function Sidebar({
         <span className="flex-1 px-3 py-2 text-sm font-bold tracking-widest text-orange-800 dark:text-orange-500">
           [ BRAKT ]
         </span>
+        {attention.length > 0 && (
+          <button
+            title={`Esperan respuesta: ${waiting.length} · Terminaron: ${attention.length - waiting.length}. Ir al siguiente (Alt+E)`}
+            className={`px-2 text-xs font-bold ${
+              waiting.length > 0 ? "animate-pulse text-amber-500 hover:text-amber-400" : "text-green-500 hover:text-green-400"
+            }`}
+            onClick={goToWaiting}
+          >
+            {waiting.length > 0 ? "●" : "✓"} {attention.length}
+          </button>
+        )}
         <span
-          title="Buscar en todo: tareas, notas, conversaciones y proyectos"
+          title={"Buscar en todo: tareas, notas, conversaciones y proyectos\n\nAtajos:\nAlt+1…9  ir a un panel del proyecto\nAlt+N  nuevo agente\nAlt+T  nueva terminal\nAlt+E  ir al agente que espera o terminó\nAlt+↑ / ↓  cambiar de proyecto"}
           className="px-3 text-[11px] text-stone-500"
         >
           Ctrl+K busca
@@ -206,15 +311,23 @@ export default function Sidebar({
                   {project.hidden ? "+" : "×"}
                 </button>
                 <button
-                  title="Nuevo agente: abre otra sesión de Claude en este proyecto"
+                  title="Nueva terminal en este proyecto (Alt+T en el proyecto abierto)"
+                  className="hidden w-7 shrink-0 text-stone-500 hover:bg-stone-300 hover:text-stone-900 group-hover:block dark:hover:bg-stone-800 dark:hover:text-stone-100"
+                  onClick={() => newShell(project)}
+                >
+                  ›
+                </button>
+                <button
+                  title="Nuevo agente en este proyecto (Alt+N en el proyecto abierto)"
                   className="hidden w-7 shrink-0 text-orange-700 hover:bg-stone-300 group-hover:block dark:text-orange-500 dark:hover:bg-stone-800"
                   onClick={() => newAgent(project)}
                 >
                   ✳
                 </button>
               </div>
-              {panesOf(project.path).map((agent) => {
+              {panesOf(project.path).map((agent, index) => {
                 const isCurrent = isActive && maximized && agent.id === activeId;
+                const info = isAgent(agent) ? infoOf(agent) : undefined;
                 return (
                   <div key={agent.id} className="flex">
                     {renaming?.id === agent.id ? (
@@ -232,8 +345,8 @@ export default function Sidebar({
                       />
                     ) : (
                       <button
-                        title={`${agent.title}\nClic: ir a este panel · Doble clic: cambiarle el nombre`}
-                        className={`flex min-w-0 flex-1 items-center gap-1.5 py-0.5 pr-2 pl-6 text-left text-xs ${
+                        title={`${agent.title}${info?.message ? `\n${info.message}` : ""}\nClic: ir a este panel · Doble clic: cambiarle el nombre`}
+                        className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 py-0.5 pr-2 pl-6 text-left text-xs ${
                           isCurrent
                             ? "bg-stone-300 text-stone-900 dark:bg-stone-800 dark:text-stone-100"
                             : "text-stone-600 hover:bg-stone-300 dark:text-stone-400 dark:hover:bg-stone-800"
@@ -250,7 +363,15 @@ export default function Sidebar({
                             </span>
                           )}
                         </span>
-                        <span className="truncate">{agent.title}</span>
+                        <span className="min-w-0 flex-1 truncate">{agent.title}</span>
+                        {/* Número para ir con Alt+N, solo en el proyecto que se está viendo. */}
+                        {isActive && index < 9 && <span className="text-[10px] text-stone-500">{index + 1}</span>}
+                        {/* Solo cuando te necesita se muestra qué pide; lo demás va en la ayuda. */}
+                        {info?.state === "waiting" && info.message && (
+                          <span className="w-full truncate pl-[18px] text-[11px] text-amber-600 dark:text-amber-500">
+                            {info.message}
+                          </span>
+                        )}
                       </button>
                     )}
                   </div>
