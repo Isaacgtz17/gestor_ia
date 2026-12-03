@@ -15,7 +15,7 @@ son archivos de texto dentro de cada proyecto.
 - **Tiempo automático**: se calcula con las horas de los mensajes de cada sesión; cronómetro manual opcional.
 - **Reportes** diarios y semanales (plantilla sin IA, o resumen opcional con `claude -p`).
 - **Mi semana**, **Panel de progreso**, búsqueda global (**Ctrl+K**), captura rápida
-  (**Ctrl+Alt+Espacio**) e ícono en la bandeja.
+  (**Ctrl+Alt+N**, configurable) e ícono en la bandeja.
 
 ## Dónde viven los datos
 
@@ -80,8 +80,9 @@ SmartScreen puede pedir confirmación al ejecutarlo.
 
 ## Notas de uso
 
-- **Cerrar la ventana no cierra la app**: queda en la bandeja para que sigan corriendo terminales,
-  cronómetro y reportes. Para salir: clic derecho en el ícono de la bandeja → *Salir*.
+- **Cerrar la ventana cierra la app.** En Ajustes se puede elegir que se esconda en la bandeja y
+  siga corriendo (terminales, cronómetro, reportes); en ese modo se sale con clic derecho en el
+  ícono de la bandeja → *Salir*.
 - **Consumo de tokens**: lo único que usa IA es el resumen de reportes, y es opcional (Ajustes).
   Por defecto solo se usa al pulsar "Redactar con IA".
 - **Avisos de "Claude espera respuesta"**: opcionales, por proyecto (pestaña Claude → Integración).

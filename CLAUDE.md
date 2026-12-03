@@ -89,7 +89,9 @@ pruebas de Rust, compilación de tipos y capturas del usuario.
 Pendientes conocidos:
 
 - Generar y probar el instalador (`npm run tauri build`); el primer intento se interrumpió.
-- Probar a mano la Etapa 7: bandeja, captura rápida (Ctrl+Alt+Espacio), Ctrl+K, CLAUDE.md, avisos.
+- Probar a mano la Etapa 7: bandeja (opcional, en Ajustes), captura rápida (Ctrl+Alt+N o botón
+  de la barra lateral), CLAUDE.md y avisos de Claude. Ctrl+K ya se vio funcionando.
+- Probar que la X cierra la app y que la ventanita de captura aparece y guarda.
 - Idea abierta: abrir también Tareas o Timeline como panel dentro del escritorio.
 - No hay "renombrar" para notas, diagramas ni pizarrones.
 - `npm audit` reporta vulnerabilidades en dependencias transitivas (Excalidraw, Mermaid); revisar
