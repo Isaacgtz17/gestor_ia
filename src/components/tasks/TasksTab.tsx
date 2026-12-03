@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { startTaskSession } from "../../lib/claude";
+import { useClaudeStates } from "../../lib/extras";
 import { useTerminals } from "../../lib/terminals";
 import { startTimer, stopTimer, useActiveTimer } from "../../lib/time";
 import { saveMilestones, type Milestone } from "../../lib/milestones";
@@ -16,13 +17,34 @@ import { useProjectData } from "../../lib/useProjectData";
 import MilestonesDialog from "../MilestonesDialog";
 import PlannerInit from "../PlannerInit";
 import KanbanBoard from "./KanbanBoard";
+import type { CardAgent } from "./TaskCard";
 import TaskDialog from "./TaskDialog";
 
 /** Pestaña Tareas: inicializar `.planner/`, filtros y tablero Kanban. */
 export default function TasksTab({ projectPath }: { projectPath: string }) {
   const { initialized, tasks, fileErrors, milestones, error, setError, reload, patchTask } =
     useProjectData(projectPath);
-  const { openTerminal } = useTerminals();
+  const { openTerminal, terminals } = useTerminals();
+  const claudeStates = useClaudeStates();
+
+  /** Agente de una tarea: la última sesión que se abrió con "Trabajar con Claude". */
+  function agentOf(task: Task): CardAgent | undefined {
+    const sessionId = task.conversaciones[task.conversaciones.length - 1];
+    if (!sessionId) return undefined;
+    return {
+      open: terminals.some((t) => t.sessionId === sessionId),
+      state: claudeStates[sessionId],
+      // Si ya está abierto, esto solo lo enfoca; si no, reanuda la sesión.
+      onGo: () =>
+        openTerminal({
+          kind: "claude",
+          title: `${task.id} ${task.titulo}`,
+          projectPath,
+          sessionId,
+          args: ["--resume", sessionId],
+        }),
+    };
+  }
   const timer = useActiveTimer();
   // Solo cuenta el cronómetro si corre para una tarea de este proyecto.
   const activeTimer =
@@ -156,6 +178,7 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
           onMove={handleMove}
           activeTimer={activeTimer}
           onToggleTimer={handleToggleTimer}
+          agentOf={agentOf}
         />
       </div>
 

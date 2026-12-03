@@ -83,6 +83,8 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   avisa por su cuenta (`markAnswered`) cuando se pulsa Enter o un número en un agente que espera.
 - **Parpadeo en la barra de tareas**: si la ventana no tiene el foco, `start_signal_poller` pide
   atención (`request_user_attention`): continua cuando un agente espera, breve cuando terminó.
+- **Tarea y agente**: la tarjeta de una tarea muestra la marca de su agente (la última sesión de
+  `task.conversaciones`, creada con "Trabajar con Claude"); clic va a su panel o reanuda la sesión.
 - **Atajos con Alt** (en `Sidebar.tsx`, fase de captura para ganarle a la terminal): Alt+1…9
   panel del proyecto, Alt+N agente nuevo, Alt+T terminal nueva, Alt+E siguiente agente que espera o que terminó sin que lo hayas visto, Alt+↑/↓
   cambiar de proyecto (salvo en el editor de notas, donde mueve el renglón). Con Ctrl no cuentan (sería AltGr).

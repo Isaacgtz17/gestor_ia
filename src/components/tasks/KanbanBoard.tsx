@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { pendingDeps } from "../../lib/deps";
 import { compareTasks, STATUSES, statusOf, type Task, type TaskStatus } from "../../lib/tasks";
-import TaskCard, { TaskCardBody } from "./TaskCard";
+import TaskCard, { TaskCardBody, type CardAgent } from "./TaskCard";
 
 interface Props {
   /** Tareas a mostrar (ya filtradas). */
@@ -23,6 +23,8 @@ interface Props {
   /** Tarea con el cronómetro corriendo en este proyecto, y desde cuándo. */
   activeTimer: { taskId: string; since: string } | null;
   onToggleTimer: (task: Task) => void;
+  /** Agente vinculado a una tarea, si lo tiene. */
+  agentOf: (task: Task) => CardAgent | undefined;
 }
 
 function Column({
@@ -33,7 +35,8 @@ function Column({
   onOpen,
   activeTimer,
   onToggleTimer,
-}: Pick<Props, "tasks" | "allTasks" | "onOpen" | "activeTimer" | "onToggleTimer"> & {
+  agentOf,
+}: Pick<Props, "tasks" | "allTasks" | "onOpen" | "activeTimer" | "onToggleTimer" | "agentOf"> & {
   status: TaskStatus;
   label: string;
 }) {
@@ -61,6 +64,7 @@ function Column({
               runningSince: activeTimer?.taskId === task.id ? activeTimer.since : null,
               onToggle: () => onToggleTimer(task),
             }}
+            agent={agentOf(task)}
             onOpen={onOpen}
           />
         ))}
@@ -70,7 +74,7 @@ function Column({
 }
 
 /** Tablero con una columna por estado. Arrastrar una tarjeta a otra columna cambia su estado. */
-export default function KanbanBoard({ tasks, allTasks, onOpen, onMove, activeTimer, onToggleTimer }: Props) {
+export default function KanbanBoard({ tasks, allTasks, onOpen, onMove, activeTimer, onToggleTimer, agentOf }: Props) {
   const [dragging, setDragging] = useState<Task | null>(null);
   // Hay que mover 5 px para iniciar el arrastre; así un clic normal abre la tarea.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -104,6 +108,7 @@ export default function KanbanBoard({ tasks, allTasks, onOpen, onMove, activeTim
             onOpen={onOpen}
             activeTimer={activeTimer}
             onToggleTimer={onToggleTimer}
+            agentOf={agentOf}
           />
         ))}
       </div>
