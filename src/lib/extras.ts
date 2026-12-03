@@ -46,11 +46,14 @@ export function uninstallHooks(projectPath: string): Promise<void> {
 /** "working" = procesando; "done" = terminó su turno; "waiting" = necesita respuesta o permiso. */
 export type ClaudeState = "working" | "done" | "waiting";
 
-interface ClaudeStateEvent {
+export interface ClaudeStateEvent {
   sessionId: string;
-  state: ClaudeState;
+  /** "ended" = se cerró ese Claude (`message` trae el motivo). */
+  state: ClaudeState | "ended";
   message: string;
   cwd: string;
+  /** Id del PTY del panel donde corre, si se abrió desde la app. */
+  pane: string;
 }
 
 /** Estado de cada sesión de Claude Code, por sessionId (solo en proyectos con avisos instalados). */
@@ -59,7 +62,12 @@ export function useClaudeStates(): Record<string, ClaudeState> {
   useEffect(() => {
     const unlisten = listen<ClaudeStateEvent>("claude-state", (event) => {
       const { sessionId, state } = event.payload;
-      if (sessionId) setStates((current) => ({ ...current, [sessionId]: state }));
+      if (!sessionId) return;
+      setStates((current) => {
+        if (state !== "ended") return { ...current, [sessionId]: state };
+        const { [sessionId]: _gone, ...rest } = current;
+        return rest;
+      });
     });
     return () => {
       unlisten.then((stop) => stop());

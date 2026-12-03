@@ -64,9 +64,18 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
 - **Un escritorio por proyecto**: cada panel tiene `desk` (por defecto, su proyecto) y hay un
   mosaico por escritorio (`layouts` en `terminals.tsx`). Los paneles de otros escritorios siguen
   montados y vivos, solo ocultos. `moveTerminal` pasa un panel a otro escritorio sin reiniciarlo.
-- **Estado de los agentes**: `pty.rs` lanza `claude --settings <archivo>` con los hooks de Planner
-  (`hooks::agent_settings_file`), así avisan sin instalar nada en el proyecto. Un Claude abierto
-  a mano dentro de una terminal PowerShell no cuenta como agente.
+- **Los escritorios se recuerdan**: paneles, acomodo y último proyecto se guardan en el
+  `localStorage` de la ventana (`brakt.desks`, `brakt.lastProject`), no en archivos. Al reabrir,
+  los paneles vuelven marcados `restored` y su proceso arranca al verse por primera vez
+  (`TerminalView`): una sesión de Claude se reanuda con `--resume` si existe, o se crea con el
+  mismo id; una terminal PowerShell empieza limpia en la carpeta del proyecto y, si tenía un
+  Claude dentro, escribe sola `claude --resume <id>`.
+- **Estado de los agentes**: `pty.rs` lanza `claude --settings <archivo>` con los hooks de la app
+  (`hooks::agent_settings_file`), así avisan sin instalar nada en el proyecto. En las terminales
+  PowerShell, `claude` queda envuelto en una función que agrega ese mismo `--settings`, así que
+  un Claude escrito a mano también cuenta como agente. Cada aviso trae el panel de origen
+  (variable `BRAKT_PANE` = id del PTY) y `terminals.tsx` anota en el panel qué sesión tiene
+  dentro; con `SessionEnd` la terminal deja de ser agente.
 - **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
   lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.
 - **Editar `terminals.tsx` con la app abierta** rompe la recarga en caliente (pantalla en
@@ -121,6 +130,7 @@ Pendientes conocidos:
 - No hay "renombrar" para notas, diagramas ni pizarrones.
 - `npm audit`: quedan 5 avisos (katex y nanoid 4, dentro de Excalidraw/Mermaid) que solo se
   arreglan bajando Excalidraw de versión. El resto se resolvió con `overrides` en `package.json`.
-- Si se cierra la app se cierran las terminales (las sesiones de Claude se reanudan con "Abrir").
+- Al cerrar la app se cierran los procesos; al reabrir, los paneles vuelven y Claude se reanuda,
+  pero lo que hubiera en pantalla de una terminal PowerShell se pierde.
 - La marca "espera" de un agente se queda puesta tras aprobar un permiso, hasta que termina el turno.
 - Textos de la interfaz: cortos, sin aclaraciones dentro de la etiqueta (van en el `title`).

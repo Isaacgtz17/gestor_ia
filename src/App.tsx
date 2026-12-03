@@ -30,6 +30,9 @@ export default function App() {
   );
 }
 
+/** Dónde se guarda el último proyecto que se estaba viendo. */
+const LAST_PROJECT_KEY = "brakt.lastProject";
+
 function AppShell() {
   const { deskTerminals, maximized, setMaximized, setDesk, openTerminal } = useTerminals();
   const [searching, setSearching] = useState(false);
@@ -67,6 +70,11 @@ function AppShell() {
           await saveConfig(merged);
         }
         applyTheme(loaded.theme);
+        // Se vuelve al proyecto en el que se estaba al cerrar la app, si sigue en la lista.
+        const last = localStorage.getItem(LAST_PROJECT_KEY);
+        if (last && loaded.projects.some((p) => p.path === last && !p.hidden)) {
+          setActive({ kind: "project", path: last });
+        }
         setConfig(loaded);
       } catch (e) {
         if (!cancelled) setError(String(e));
@@ -87,6 +95,12 @@ function AppShell() {
   useEffect(() => {
     setDesk(activePath ?? "");
   }, [activePath, setDesk]);
+
+  // Se recuerda dónde se estaba, para abrir ahí la próxima vez (solo cuando ya cargó la lista).
+  const loaded = config !== null;
+  useEffect(() => {
+    if (loaded) localStorage.setItem(LAST_PROJECT_KEY, activePath ?? "");
+  }, [loaded, activePath]);
 
   /** Actualiza la configuración en memoria y la persiste en disco. */
   function updateConfig(next: AppConfig) {

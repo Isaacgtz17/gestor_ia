@@ -12,7 +12,7 @@ import { useState, type ReactNode } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
 import { emptyMeta, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useClaudeStates } from "../lib/extras";
-import { useTerminals, type TerminalTab } from "../lib/terminals";
+import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
 
@@ -77,11 +77,11 @@ export default function Sidebar({
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
 
   /** Agentes (sesiones de Claude abiertas) de un proyecto. */
-  const agentsOf = (path: string) => terminals.filter((t) => t.kind === "claude" && t.projectPath === path);
+  const agentsOf = (path: string) => terminals.filter((t) => isAgent(t) && t.projectPath === path);
   /** Todo lo abierto de un proyecto: agentes primero, luego terminales, notas y pizarrones. */
   const panesOf = (path: string) => [
     ...agentsOf(path),
-    ...terminals.filter((t) => t.kind !== "claude" && t.projectPath === path),
+    ...terminals.filter((t) => !isAgent(t) && t.projectPath === path),
   ];
 
   /** Va al escritorio del proyecto y enfoca el panel de ese agente. */
@@ -121,7 +121,7 @@ export default function Sidebar({
     }
   }
 
-  /** Marca de estado de un agente (necesita los avisos instalados en el proyecto). */
+  /** Marca de estado de un agente. */
   function agentMark(agent: TerminalTab) {
     const state = agent.sessionId ? claudeStates[agent.sessionId] : undefined;
     if (state === "waiting") {
@@ -129,7 +129,7 @@ export default function Sidebar({
     }
     if (state === "done") return <span title="Terminó su turno" className="text-green-600">✓</span>;
     if (state === "working") return <span title="Trabajando" className="text-sky-500">…</span>;
-    return <span title="Sin avisos todavía (se activan en la pestaña Claude → Integración)" className="text-stone-500">○</span>;
+    return <span title="Sin actividad todavía" className="text-stone-500">○</span>;
   }
   const timer = useActiveTimer();
   const elapsed = useElapsedSeconds(timer?.inicio ?? null);
@@ -242,7 +242,7 @@ export default function Sidebar({
                         onDoubleClick={() => setRenaming({ id: agent.id, text: agent.title })}
                       >
                         <span className="w-3 shrink-0 text-center">
-                          {agent.kind === "claude" ? (
+                          {isAgent(agent) ? (
                             agentMark(agent)
                           ) : (
                             <span className="text-stone-500">

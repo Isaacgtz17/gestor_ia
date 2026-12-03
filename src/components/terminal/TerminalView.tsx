@@ -2,7 +2,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { listSessions } from "../../lib/claude";
 import {
   ptyKill,
   ptyResize,
@@ -34,10 +35,16 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<() => void>(() => {});
+  // Un panel recordado de la vez anterior no lanza su proceso hasta que se ve por primera vez.
+  const [started, setStarted] = useState(!terminal.restored);
+
+  useEffect(() => {
+    if (visible) setStarted(true);
+  }, [visible]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container || !started) return;
 
     const term = new Terminal({
       fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
@@ -81,23 +88,42 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       if (disposed) return;
       fit();
       try {
+        let args = terminal.args ?? [];
+        if (terminal.restored && terminal.sessionId) {
+          const sessions = terminal.projectPath ? await listSessions(terminal.projectPath).catch(() => []) : [];
+          const exists = sessions.some((s) => s.sessionId === terminal.sessionId);
+          if (terminal.kind === "claude") {
+            // Si la sesión llegó a guardarse se reanuda; si nunca se usó, se crea con el mismo id.
+            args = [exists ? "--resume" : "--session-id", terminal.sessionId];
+          } else if (exists) {
+            // En una terminal, los argumentos son los del `claude` con el que arranca (ver pty.rs).
+            args = ["--resume", terminal.sessionId];
+          }
+          if (disposed) return;
+        }
         await ptySpawn({
           id: ptyId,
           kind: terminal.kind === "claude" ? "claude" : "shell",
           cwd: terminal.projectPath,
-          args: terminal.args ?? [],
+          args,
           cols: term.cols,
           rows: term.rows,
         });
         spawned = true;
         if (disposed) ptyKill(ptyId).catch(() => {});
+        else if (early) ptyWrite(ptyId, early).catch(() => {});
       } catch (e) {
         term.write(`\x1b[31m${String(e)}\x1b[0m\r\n`);
       }
     }, 50);
 
+    // Lo que xterm conteste antes de que el arranque termine se guarda y se envía después.
+    // Windows pregunta la posición del cursor nada más abrir la consola y, si esa respuesta
+    // se pierde, la terminal se queda en blanco esperándola.
+    let early = "";
     const dataSubscription = term.onData((data) => {
       if (spawned) ptyWrite(ptyId, data).catch(() => {});
+      else early += data;
     });
     // Permite que otras partes de la app (p. ej. "Enviar a Claude") escriban en esta terminal.
     const unregisterSender = registerTerminalSender(terminal.id, (text) => {
@@ -131,9 +157,9 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       term.dispose();
       termRef.current = null;
     };
-    // Una terminal no cambia después de creada: solo importa su id.
+    // Una terminal no cambia después de creada: solo importa su id (y si ya le tocó arrancar).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [terminal.id]);
+  }, [terminal.id, started]);
 
   // Al volverse visible: ajustar tamaño. Solo la terminal activa toma el foco.
   useEffect(() => {

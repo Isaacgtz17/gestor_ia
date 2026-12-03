@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { DocFolder } from "./docs";
+import type { ClaudeStateEvent } from "./extras";
 import {
   insertLeaf,
   reconcileLayout,
@@ -45,6 +47,16 @@ export interface TerminalTab extends OpenTerminalOptions {
   id: string;
   /** Escritorio en el que vive el panel (ver `deskOf`). */
   desk: string;
+  /**
+   * Viene de la sesión anterior de la app (ver `loadSavedDesks`). Su proceso no se lanza hasta
+   * que el panel se ve por primera vez, para no arrancar de golpe los agentes de todos los proyectos.
+   */
+  restored?: boolean;
+}
+
+/** ¿En este panel corre un agente? Vale también para un Claude abierto a mano en una terminal. */
+export function isAgent(pane: TerminalTab): boolean {
+  return pane.kind === "claude" || (pane.kind === "shell" && !!pane.sessionId);
 }
 
 /** Clave del escritorio de un proyecto. Cada proyecto tiene el suyo; "" = sin proyecto. */
@@ -100,6 +112,42 @@ interface TerminalsContextValue {
 
 const TerminalsContext = createContext<TerminalsContextValue | null>(null);
 
+// ---- Recordar los escritorios entre una apertura de la app y la siguiente ----
+// Es estado de la interfaz, no datos del proyecto: se guarda en el almacenamiento de la ventana.
+
+const SAVED_DESKS_KEY = "brakt.desks";
+
+type SavedDesks = Pick<TerminalsState, "terminals" | "layouts" | "activeIds">;
+
+/** Lee los escritorios guardados. Si el contenido no sirve, se empieza de cero. */
+function loadSavedDesks(): SavedDesks {
+  const empty: SavedDesks = { terminals: [], layouts: {}, activeIds: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_DESKS_KEY) ?? "null");
+    if (!saved || !Array.isArray(saved.terminals)) return empty;
+    const terminals: TerminalTab[] = saved.terminals
+      .filter((t: TerminalTab) => t && typeof t.id === "string" && typeof t.desk === "string" && t.kind)
+      // Los argumentos no se conservan: una sesión de Claude se reanuda por su id (ver TerminalView)
+      // y así tampoco se repite el mensaje inicial con el que se creó.
+      .map((t: TerminalTab) => ({ ...t, args: undefined, restored: true }));
+    return { terminals, layouts: saved.layouts ?? {}, activeIds: saved.activeIds ?? {} };
+  } catch {
+    return empty;
+  }
+}
+
+function saveDesks(state: SavedDesks) {
+  try {
+    const terminals = state.terminals.map(({ restored: _restored, args: _args, ...pane }) => pane);
+    localStorage.setItem(
+      SAVED_DESKS_KEY,
+      JSON.stringify({ terminals, layouts: state.layouts, activeIds: state.activeIds }),
+    );
+  } catch {
+    // Sin almacenamiento disponible, simplemente no se recuerda.
+  }
+}
+
 /** Saca un panel del mosaico de su escritorio y lo coloca en otro. */
 function relocate(state: TerminalsState, pane: TerminalTab, desk: string, placement?: Placement): TerminalsState {
   if (pane.desk === desk) return { ...state, activeIds: { ...state.activeIds, [desk]: pane.id } };
@@ -130,14 +178,45 @@ function relocate(state: TerminalsState, pane: TerminalTab, desk: string, placem
 
 /** Estado global de las terminales: viven en la app, no en una pestaña, para no perderse al navegar. */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<TerminalsState>({
-    terminals: [],
-    layouts: {},
-    activeIds: {},
+  const [state, setState] = useState<TerminalsState>(() => ({
+    ...loadSavedDesks(),
     desk: "",
     // El escritorio (paneles a pantalla completa) es la vista por defecto de un proyecto.
     maximized: true,
-  });
+  }));
+
+  useEffect(() => {
+    saveDesks(state);
+  }, [state.terminals, state.layouts, state.activeIds]);
+
+  // Cada aviso de Claude dice en qué panel corre: así el panel sabe qué sesión tiene dentro,
+  // aunque el `claude` se haya escrito a mano en una terminal o haya cambiado con /clear.
+  useEffect(() => {
+    const unlisten = listen<ClaudeStateEvent>("claude-state", (event) => {
+      const { pane: ptyId, sessionId, state: claudeState, message } = event.payload;
+      if (!ptyId || !sessionId) return;
+      setState((prev) => {
+        // El id del PTY es el del panel más la hora en que arrancó (ver TerminalView).
+        const pane = prev.terminals.find((t) => ptyId.startsWith(`${t.id}-`));
+        if (!pane) return prev;
+        let next: string | undefined = sessionId;
+        if (claudeState === "ended") {
+          // Al salir de Claude la terminal vuelve a ser una terminal. "other" es cuando el
+          // proceso muere al cerrar la app: ahí se conserva, para reanudarlo al reabrir.
+          if (pane.kind !== "shell" || pane.sessionId !== sessionId || message === "other") return prev;
+          next = undefined;
+        }
+        if (pane.sessionId === next) return prev;
+        return {
+          ...prev,
+          terminals: prev.terminals.map((t) => (t.id === pane.id ? { ...t, sessionId: next } : t)),
+        };
+      });
+    });
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, []);
 
   const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
     const id = uniqueId("pane");

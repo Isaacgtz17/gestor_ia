@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
-import { useTerminals, type Placement, type TerminalKind, type TerminalTab } from "../../lib/terminals";
+import { isAgent, useTerminals, type Placement, type TerminalKind, type TerminalTab } from "../../lib/terminals";
 import { useProjectData } from "../../lib/useProjectData";
 import DocEditor from "../docs/DocEditor";
 import PlannerInit from "../PlannerInit";
@@ -42,7 +42,7 @@ function guestLabel(pane: TerminalTab): string {
 
 /** Símbolo que identifica el tipo de panel en pestañas y encabezados. */
 function paneIcon(pane: TerminalTab): string {
-  if (pane.kind === "claude") return "✳ ";
+  if (isAgent(pane)) return "✳ ";
   if (pane.kind === "shell") return "› ";
   return `${pane.doc ? kindOf(pane.doc.folder).icon : "▤"} `;
 }

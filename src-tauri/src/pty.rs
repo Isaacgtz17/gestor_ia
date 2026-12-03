@@ -106,7 +106,7 @@ struct OpenPty {
     writer: Box<dyn Write + Send>,
 }
 
-fn open_pty(mut cmd: CommandBuilder, cwd: &Path, cols: u16, rows: u16) -> Result<OpenPty, String> {
+fn open_pty(mut cmd: CommandBuilder, cwd: &Path, pane: &str, cols: u16, rows: u16) -> Result<OpenPty, String> {
     let pair = native_pty_system()
         .openpty(pty_size(cols, rows))
         .map_err(|e| format!("No se pudo abrir el PTY: {e}"))?;
@@ -131,6 +131,8 @@ fn open_pty(mut cmd: CommandBuilder, cwd: &Path, cols: u16, rows: u16) -> Result
     for name in ["NO_COLOR", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"] {
         cmd.env_remove(name);
     }
+    // Para que los avisos de un Claude que corra aquí dentro digan de qué panel vienen.
+    cmd.env("BRAKT_PANE", pane);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
     let child = pair
@@ -155,11 +157,51 @@ fn open_pty(mut cmd: CommandBuilder, cwd: &Path, cols: u16, rows: u16) -> Result
 }
 
 /// Shell para las terminales normales: PowerShell 7 si está instalado; si no, Windows PowerShell.
-fn shell_command() -> CommandBuilder {
+///
+/// Dentro de la terminal, `claude` queda envuelto en una función que le agrega los avisos de la
+/// app (`--settings`). Así un Claude escrito a mano también cuenta como agente: muestra su
+/// estado y se reanuda al reabrir la app.
+///
+/// Con `claude_args`, la terminal arranca ya dentro de `claude <args>` (para reanudar la sesión
+/// que tenía al cerrar la app); al salir de Claude queda la terminal normal.
+fn shell_command(claude_args: &[String]) -> CommandBuilder {
     let shell = find_in_path("pwsh.exe").unwrap_or_else(|| PathBuf::from("powershell.exe"));
     let mut cmd = CommandBuilder::new(shell);
     cmd.arg("-NoLogo");
+    let settings = crate::hooks::agent_settings_file().ok();
+    let script = shell_startup(settings.as_deref(), claude_args);
+    if !script.is_empty() {
+        cmd.arg("-NoExit");
+        cmd.arg("-Command");
+        cmd.arg(script);
+    }
     cmd
+}
+
+/// Lo que PowerShell ejecuta al abrir: define el envoltorio de `claude` y, si se pide, lo lanza.
+fn shell_startup(settings: Option<&str>, claude_args: &[String]) -> String {
+    let mut parts = Vec::new();
+    if let Some(settings) = settings {
+        parts.push(claude_wrapper(settings));
+    }
+    if !claude_args.is_empty() {
+        let quoted: Vec<String> = claude_args
+            .iter()
+            .map(|arg| format!("'{}'", arg.replace('\'', "''")))
+            .collect();
+        parts.push(format!("claude {}", quoted.join(" ")));
+    }
+    parts.join("; ")
+}
+
+/// Función de PowerShell que llama al `claude` real con los avisos de la app.
+fn claude_wrapper(settings: &str) -> String {
+    let settings = settings.replace('\'', "''");
+    format!(
+        "function claude {{ $real = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; \
+         if (-not $real) {{ Write-Error 'No se encontró claude en el PATH'; return }}; \
+         & $real.Source --settings '{settings}' @args }}"
+    )
 }
 
 /// Abre una terminal. `kind` = "claude" lanza `claude <args>`; "shell" abre PowerShell
@@ -198,7 +240,7 @@ pub fn pty_spawn(
             full.extend(args);
             claude_command(&full)
         }
-        "shell" => shell_command(),
+        "shell" => shell_command(&args),
         other => return Err(format!("Tipo de terminal desconocido: {other}")),
     };
     let OpenPty {
@@ -206,7 +248,7 @@ pub fn pty_spawn(
         mut child,
         mut reader,
         writer,
-    } = open_pty(command, cwd_path, cols, rows)?;
+    } = open_pty(command, cwd_path, &id, cols, rows)?;
 
     let killer = child.clone_killer();
     state.0.lock().map_err(|e| e.to_string())?.insert(
@@ -319,4 +361,15 @@ mod tests {
         assert_eq!(sanitize_for_cmd("lee \"a\" & borra\n%TODO%"), "lee a  borra TODO");
     }
 
+
+    #[test]
+    fn shell_startup_wraps_and_resumes_claude() {
+        assert_eq!(shell_startup(None, &[]), "");
+        let args = vec!["--resume".to_string(), "abc-123".to_string()];
+        assert_eq!(shell_startup(None, &args), "claude '--resume' 'abc-123'");
+        let script = shell_startup(Some(r"C:\it's\s.json"), &args);
+        assert!(script.starts_with("function claude {"));
+        assert!(script.contains(r"--settings 'C:\it''s\s.json' @args"));
+        assert!(script.ends_with("; claude '--resume' 'abc-123'"));
+    }
 }

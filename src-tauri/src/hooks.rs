@@ -17,12 +17,13 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Eventos de Claude Code que se escuchan.
-const EVENTS: [&str; 5] = [
+const EVENTS: [&str; 6] = [
     "UserPromptSubmit",
     "Stop",
     "Notification",
     "PreToolUse",
     "PostToolUse",
+    "SessionEnd",
 ];
 /// Herramientas con las que Claude se detiene a preguntarte algo. Solo para ellas se
 /// escuchan PreToolUse/PostToolUse (escuchar todas lanzaría el script en cada paso).
@@ -34,7 +35,10 @@ const HOOK_SCRIPT: &str = r#"# Hook de Planner: guarda el aviso de Claude Code p
 $raw = [Console]::In.ReadToEnd()
 $dir = Join-Path $env:APPDATA 'planner\signals'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-[IO.File]::WriteAllText((Join-Path $dir ([guid]::NewGuid().ToString() + '.json')), $raw)
+# Se anota de qué panel de la app viene (la variable la pone la app al abrir la terminal).
+$pane = ($env:BRAKT_PANE -replace '[^A-Za-z0-9_-]', '')
+$text = '{"pane":"' + $pane + '","event":' + $raw + '}'
+[IO.File]::WriteAllText((Join-Path $dir ([guid]::NewGuid().ToString() + '.json')), $text)
 "#;
 
 fn settings_path(project_path: &str) -> PathBuf {
@@ -183,14 +187,25 @@ pub fn uninstall_hooks(project_path: String) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 struct ClaudeState {
     session_id: String,
-    /// "working" (procesando), "done" (terminó su turno) o "waiting" (necesita respuesta o permiso).
+    /// "working" (procesando), "done" (terminó su turno), "waiting" (necesita respuesta o
+    /// permiso) o "ended" (se cerró Claude; `message` trae el motivo).
     state: &'static str,
     message: String,
     cwd: String,
+    /// Panel de la app donde corre ese Claude (id del PTY), si se abrió desde ella.
+    pane: String,
 }
 
 fn parse_signal(text: &str) -> Option<ClaudeState> {
-    let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let wrapper: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    // El script envuelve el aviso de Claude Code en {"pane", "event"}; también se acepta suelto.
+    let pane = wrapper
+        .get("pane")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let value = wrapper.get("event").cloned().unwrap_or(wrapper);
+    let ended = value.get("hook_event_name").and_then(Value::as_str) == Some("SessionEnd");
     let state = match value.get("hook_event_name")?.as_str()? {
         "UserPromptSubmit" => "working",
         "Stop" => "done",
@@ -199,6 +214,7 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
         "PreToolUse" => "waiting",
         // Ya le respondiste: sigue trabajando.
         "PostToolUse" => "working",
+        "SessionEnd" => "ended",
         _ => return None,
     };
     let is_question = value.get("hook_event_name").and_then(Value::as_str) == Some("PreToolUse");
@@ -214,10 +230,13 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
         state,
         message: if is_question {
             "Claude tiene una pregunta para ti.".to_string()
+        } else if ended {
+            text_of("reason")
         } else {
             text_of("message")
         },
         cwd: text_of("cwd"),
+        pane,
     })
 }
 
@@ -334,6 +353,15 @@ mod tests {
         assert_eq!(waiting.state, "waiting");
         assert_eq!(waiting.session_id, "abc");
         assert_eq!(waiting.message, "Claude needs your permission");
+        assert_eq!(waiting.pane, "");
+        // Como lo escribe el script: con el panel de la app alrededor.
+        let wrapped = parse_signal(
+            r#"{"pane":"pane-1a2b-99","event":{"hook_event_name":"UserPromptSubmit","session_id":"abc"}}"#,
+        )
+        .unwrap();
+        assert_eq!((wrapped.state, wrapped.pane.as_str(), wrapped.session_id.as_str()), ("working", "pane-1a2b-99", "abc"));
+        let ended = parse_signal(r#"{"hook_event_name":"SessionEnd","session_id":"abc","reason":"prompt_input_exit"}"#).unwrap();
+        assert_eq!((ended.state, ended.message.as_str()), ("ended", "prompt_input_exit"));
         assert_eq!(parse_signal(r#"{"hook_event_name":"Stop","session_id":"abc"}"#).unwrap().state, "done");
         let question = parse_signal(
             r#"{"hook_event_name":"PreToolUse","session_id":"abc","tool_name":"AskUserQuestion"}"#,

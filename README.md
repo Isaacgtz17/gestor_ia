@@ -88,5 +88,5 @@ SmartScreen puede pedir confirmación al ejecutarlo.
   Por defecto solo se usa al pulsar "Redactar con IA".
 - **Estado de los agentes**: los que se abren desde la app avisan solos cuando trabajan, terminan
   o te necesitan (con notificación de Windows). No se instala nada en el proyecto.
-- **Abrir un agente**: desde la app (✳ en la barra lateral o "+ Agregar"). Un `claude` escrito a
-  mano dentro de una terminal funciona, pero la app no lo sigue como agente.
+- **Abrir un agente**: con ✳ en la barra lateral o "+ Agregar", o escribiendo `claude` en una
+  terminal de la app; de las dos formas se sigue su estado y se reanuda al reabrir.
