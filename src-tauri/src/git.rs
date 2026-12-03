@@ -1,0 +1,318 @@
+// Resumen de git de un proyecto para la pestaña Git: rama, cambios, commits, ramas y PR.
+// Solo lectura: la app nunca confirma, sube ni fusiona; eso lo hace un agente o la terminal.
+
+use crate::pty::find_in_path;
+use crate::reports::hide_console;
+use serde::Serialize;
+use std::process::Command;
+
+/// Separador de campos en las salidas de git (no aparece en mensajes ni nombres).
+const SEP: char = '\u{1f}';
+const MAX_COMMITS: &str = "40";
+const MAX_BRANCHES: usize = 40;
+
+#[derive(Debug, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitStatus {
+    /// Rama abierta; vacío si se está en un commit suelto.
+    pub branch: String,
+    /// Rama remota que sigue (p. ej. `origin/main`), si la hay.
+    pub upstream: Option<String>,
+    /// Commits propios que faltan por subir / commits del remoto que faltan por traer.
+    pub ahead: u32,
+    pub behind: u32,
+    pub modified: u32,
+    pub untracked: u32,
+    pub conflicts: u32,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCommit {
+    pub hash: String,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBranch {
+    pub name: String,
+    pub date: String,
+    pub subject: String,
+    pub current: bool,
+    /// Rama de un agente aislado (`claude --worktree` las llama `worktree-<nombre>`).
+    pub agent: bool,
+    /// Todo lo suyo ya está en la rama abierta.
+    pub merged: bool,
+    /// Commits que tiene y la rama abierta no.
+    pub ahead: u32,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitOverview {
+    pub is_repo: bool,
+    pub status: GitStatus,
+    pub commits: Vec<GitCommit>,
+    pub branches: Vec<GitBranch>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequest {
+    pub number: u64,
+    pub title: String,
+    pub author: String,
+    pub branch: String,
+    pub draft: bool,
+    pub url: String,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequests {
+    /// `false` si no está instalado `gh` o el proyecto no tiene remoto de GitHub.
+    pub available: bool,
+    pub list: Vec<PullRequest>,
+}
+
+/// Ejecuta git en el proyecto y devuelve su salida, o `None` si falla.
+fn git(project_path: &str, args: &[&str]) -> Option<String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(project_path).args(args);
+    hide_console(&mut command);
+    let output = command.output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+/// Lee la salida de `git status --porcelain=v2 --branch`.
+fn parse_status(text: &str) -> GitStatus {
+    let mut status = GitStatus::default();
+    for line in text.lines() {
+        if let Some(head) = line.strip_prefix("# branch.head ") {
+            if head != "(detached)" {
+                status.branch = head.to_string();
+            }
+        } else if let Some(upstream) = line.strip_prefix("# branch.upstream ") {
+            status.upstream = Some(upstream.to_string());
+        } else if let Some(counts) = line.strip_prefix("# branch.ab ") {
+            for part in counts.split_whitespace() {
+                if let Some(n) = part.strip_prefix('+') {
+                    status.ahead = n.parse().unwrap_or(0);
+                } else if let Some(n) = part.strip_prefix('-') {
+                    status.behind = n.parse().unwrap_or(0);
+                }
+            }
+        } else if line.starts_with("1 ") || line.starts_with("2 ") {
+            status.modified += 1;
+        } else if line.starts_with("u ") {
+            status.conflicts += 1;
+        } else if line.starts_with("? ") {
+            status.untracked += 1;
+        }
+    }
+    status
+}
+
+/// Lee la salida de `git log` con los campos separados por `SEP`.
+fn parse_commits(text: &str) -> Vec<GitCommit> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(4, SEP);
+            Some(GitCommit {
+                hash: parts.next()?.to_string(),
+                author: parts.next()?.to_string(),
+                date: parts.next()?.to_string(),
+                subject: parts.next()?.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Lee la salida de `git for-each-ref refs/heads`: nombre, fecha y asunto, ya ordenadas.
+/// `merged` son las ramas cuyo contenido ya está en la rama abierta.
+fn parse_branches(text: &str, current: &str, merged: &[&str]) -> Vec<GitBranch> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, SEP);
+            let name = parts.next()?.to_string();
+            if name.is_empty() {
+                return None;
+            }
+            Some(GitBranch {
+                date: parts.next()?.to_string(),
+                subject: parts.next()?.to_string(),
+                current: name == current,
+                agent: name.starts_with("worktree-"),
+                merged: merged.contains(&name.as_str()),
+                ahead: 0,
+                name,
+            })
+        })
+        .take(MAX_BRANCHES)
+        .collect()
+}
+
+/// Lee la salida JSON de `gh pr list`.
+fn parse_pull_requests(text: &str) -> Vec<PullRequest> {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str(text) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let text_of = |key: &str| item.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            Some(PullRequest {
+                number: item.get("number")?.as_u64()?,
+                title: text_of("title"),
+                author: item
+                    .pointer("/author/login")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                branch: text_of("headRefName"),
+                draft: item.get("isDraft").and_then(|v| v.as_bool()).unwrap_or(false),
+                url: text_of("url"),
+            })
+        })
+        .collect()
+}
+
+/// Estado de git del proyecto. Todo sale del repositorio local: no toca la red.
+#[tauri::command(async)]
+pub fn git_overview(project_path: String) -> GitOverview {
+    let path = project_path.as_str();
+    if git(path, &["rev-parse", "--is-inside-work-tree"]).is_none() {
+        return GitOverview::default();
+    }
+    let status = git(path, &["status", "--porcelain=v2", "--branch"])
+        .map(|text| parse_status(&text))
+        .unwrap_or_default();
+    let commits = git(
+        path,
+        &[
+            "log",
+            "-n",
+            MAX_COMMITS,
+            "--date=format:%Y-%m-%d %H:%M",
+            "--pretty=format:%h%x1f%an%x1f%ad%x1f%s",
+        ],
+    )
+    .map(|text| parse_commits(&text))
+    .unwrap_or_default();
+
+    let merged_text = git(path, &["branch", "--merged", "HEAD", "--format=%(refname:short)"])
+        .unwrap_or_default();
+    let merged: Vec<&str> = merged_text.lines().map(str::trim).collect();
+    let mut branches = git(
+        path,
+        &[
+            "for-each-ref",
+            "refs/heads",
+            "--sort=-committerdate",
+            "--format=%(refname:short)%1f%(committerdate:short)%1f%(subject)",
+        ],
+    )
+    .map(|text| parse_branches(&text, &status.branch, &merged))
+    .unwrap_or_default();
+    for branch in branches.iter_mut().filter(|b| !b.merged && !b.current) {
+        let range = format!("HEAD..{}", branch.name);
+        branch.ahead = git(path, &["rev-list", "--count", &range])
+            .and_then(|text| text.trim().parse().ok())
+            .unwrap_or(0);
+    }
+
+    GitOverview {
+        is_repo: true,
+        status,
+        commits,
+        branches,
+    }
+}
+
+/// PR abiertos del proyecto, con la herramienta `gh` del usuario (consulta a GitHub).
+#[tauri::command(async)]
+pub fn git_pull_requests(project_path: String) -> PullRequests {
+    let Some(gh) = find_in_path("gh.exe").or_else(|| find_in_path("gh")) else {
+        return PullRequests::default();
+    };
+    let mut command = Command::new(gh);
+    command.current_dir(&project_path).args([
+        "pr",
+        "list",
+        "--limit",
+        "20",
+        "--json",
+        "number,title,author,headRefName,isDraft,url",
+    ]);
+    hide_console(&mut command);
+    match command.output() {
+        Ok(output) if output.status.success() => PullRequests {
+            available: true,
+            list: parse_pull_requests(&String::from_utf8_lossy(&output.stdout)),
+        },
+        // Sin sesión en gh, sin remoto de GitHub o sin red: la sección no se muestra.
+        _ => PullRequests::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_status_with_upstream_and_changes() {
+        let text = "# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -1\n\
+                    1 .M N... 100644 100644 100644 a b src/a.rs\n\
+                    2 R. N... 100644 100644 100644 a b R100 c.rs\td.rs\n\
+                    u UU N... 100644 100644 100644 100644 a b c e.rs\n\
+                    ? nuevo.txt\n";
+        let status = parse_status(text);
+        assert_eq!(status.branch, "main");
+        assert_eq!(status.upstream.as_deref(), Some("origin/main"));
+        assert_eq!((status.ahead, status.behind), (2, 1));
+        assert_eq!((status.modified, status.conflicts, status.untracked), (2, 1, 1));
+    }
+
+    #[test]
+    fn detached_head_has_no_branch() {
+        let status = parse_status("# branch.oid abc\n# branch.head (detached)\n");
+        assert_eq!(status.branch, "");
+        assert_eq!(status.upstream, None);
+    }
+
+    #[test]
+    fn reads_commits_and_skips_bad_lines() {
+        let text = format!("a1b2c3d{SEP}Ana{SEP}2026-12-01 10:30{SEP}Arreglar: cosa\nlinea rota\n");
+        let commits = parse_commits(&text);
+        assert_eq!(commits.len(), 1);
+        assert_eq!(commits[0].author, "Ana");
+        assert_eq!(commits[0].subject, "Arreglar: cosa");
+    }
+
+    #[test]
+    fn marks_current_agent_and_merged_branches() {
+        let text = format!(
+            "main{SEP}2026-12-03{SEP}Uno\nworktree-brakt-1a2b{SEP}2026-12-02{SEP}Dos\nvieja{SEP}2026-11-01{SEP}Tres\n"
+        );
+        let branches = parse_branches(&text, "main", &["main", "vieja"]);
+        assert_eq!(branches.len(), 3);
+        assert!(branches[0].current && branches[0].merged && !branches[0].agent);
+        assert!(branches[1].agent && !branches[1].merged && !branches[1].current);
+        assert!(branches[2].merged);
+    }
+
+    #[test]
+    fn reads_pull_requests() {
+        let text = r#"[{"number":7,"title":"Algo","author":{"login":"ana"},"headRefName":"rama","isDraft":true,"url":"https://x/7"}]"#;
+        let list = parse_pull_requests(text);
+        assert_eq!(list.len(), 1);
+        assert_eq!((list[0].number, list[0].author.as_str(), list[0].draft), (7, "ana", true));
+        assert!(parse_pull_requests("no es json").is_empty());
+    }
+}

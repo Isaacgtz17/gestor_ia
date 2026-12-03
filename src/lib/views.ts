@@ -13,6 +13,7 @@ export type ProjectTabId =
   | "tasks"
   | "timeline"
   | "claude"
+  | "git"
   | "notes"
   | "whiteboard";
 
@@ -21,6 +22,7 @@ export const PROJECT_TABS: { id: ProjectTabId; label: string }[] = [
   // Plan (calendario de tareas e hitos) y horas trabajadas, juntos en una pestaña.
   { id: "timeline", label: "Tiempo" },
   { id: "claude", label: "Sesiones" },
+  { id: "git", label: "Git" },
   { id: "notes", label: "Notas" },
   { id: "whiteboard", label: "Pizarrón" },
 ];

@@ -4,6 +4,7 @@ mod claude_projects;
 mod config;
 mod conversations;
 mod docs;
+mod git;
 mod hooks;
 mod milestones;
 mod overview;
@@ -83,6 +84,8 @@ pub fn run() {
             project::project_info,
             project::init_planner,
             project::ignore_agent_worktrees,
+            git::git_overview,
+            git::git_pull_requests,
             tasks::list_tasks,
             tasks::save_task,
             tasks::delete_task,

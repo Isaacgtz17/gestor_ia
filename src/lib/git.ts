@@ -1,0 +1,64 @@
+// Resumen de git de un proyecto (solo lectura). Ver `src-tauri/src/git.rs`.
+import { invoke } from "@tauri-apps/api/core";
+
+export interface GitStatus {
+  /** Rama abierta; vacío si se está en un commit suelto. */
+  branch: string;
+  upstream: string | null;
+  /** Commits por subir / por traer respecto al remoto. */
+  ahead: number;
+  behind: number;
+  modified: number;
+  untracked: number;
+  conflicts: number;
+}
+
+export interface GitCommit {
+  hash: string;
+  author: string;
+  date: string;
+  subject: string;
+}
+
+export interface GitBranch {
+  name: string;
+  date: string;
+  subject: string;
+  current: boolean;
+  /** Rama de un agente aislado. */
+  agent: boolean;
+  /** Ya está fusionada en la rama abierta. */
+  merged: boolean;
+  /** Commits que tiene y la rama abierta no. */
+  ahead: number;
+}
+
+export interface GitOverview {
+  isRepo: boolean;
+  status: GitStatus;
+  commits: GitCommit[];
+  branches: GitBranch[];
+}
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  author: string;
+  branch: string;
+  draft: boolean;
+  url: string;
+}
+
+export interface PullRequests {
+  /** `false` si no hay `gh` o el proyecto no está en GitHub: la sección no se muestra. */
+  available: boolean;
+  list: PullRequest[];
+}
+
+export function gitOverview(projectPath: string): Promise<GitOverview> {
+  return invoke("git_overview", { projectPath });
+}
+
+export function gitPullRequests(projectPath: string): Promise<PullRequests> {
+  return invoke("git_pull_requests", { projectPath });
+}

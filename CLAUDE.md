@@ -44,6 +44,7 @@ Reglas que se mantienen en todo el código:
 | `time.rs` | Registros de tiempo y cronómetro único |
 | `overview.rs` | Lecturas de varios proyectos para vistas globales |
 | `reports.rs` | Reportes diario/semanal, programador y resumen con `claude -p` en modo mínimo |
+| `git.rs` | Resumen de git para la pestaña Git (solo lectura; PR con `gh` si está instalado) |
 | `search.rs` | Índice para Ctrl+K |
 | `claude_md.rs`, `hooks.rs` | Sección en CLAUDE.md y estado de los agentes mediante hooks |
 | `tray.rs`, `alerts.rs` | Bandeja, ventanas y notificaciones |
@@ -51,7 +52,7 @@ Reglas que se mantienen en todo el código:
 
 `src/` (frontend): `lib/` tiene tipos y llamadas `invoke` por tema, más `layout.ts` (árbol del
 mosaico) y `terminals.tsx` (estado global de paneles). `components/` sigue las pestañas:
-`tasks/`, `timeline/` y `time/` (juntas en la pestaña Tiempo), `claude/`, `docs/`, `whiteboard/`,
+`tasks/`, `timeline/` y `time/` (juntas en la pestaña Tiempo), `claude/`, `git/`, `docs/`, `whiteboard/`,
 `terminal/` (escritorio de paneles), y las vistas globales `WeekView` (incluye el avance por
 proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `SettingsView`.
 

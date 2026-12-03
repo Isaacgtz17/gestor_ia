@@ -44,14 +44,14 @@ con el reporte.";
 static GENERATE_LOCK: Mutex<()> = Mutex::new(());
 
 #[cfg(windows)]
-fn hide_console(command: &mut Command) {
+pub(crate) fn hide_console(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     // CREATE_NO_WINDOW: que no parpadee una consola al lanzar git o claude.
     command.creation_flags(0x0800_0000);
 }
 
 #[cfg(not(windows))]
-fn hide_console(_command: &mut Command) {}
+pub(crate) fn hide_console(_command: &mut Command) {}
 
 // ---- Periodo del reporte ----
 

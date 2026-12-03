@@ -12,6 +12,7 @@ import { useState, type ReactNode } from "react";
 import type { ProjectEntry } from "../lib/config";
 import type { ProjectTabId } from "../lib/views";
 import ClaudeTab from "./claude/ClaudeTab";
+import GitTab from "./git/GitTab";
 import TasksTab from "./tasks/TasksTab";
 import TimelineTab from "./timeline/TimelineTab";
 import TimeTab from "./time/TimeTab";
@@ -184,6 +185,8 @@ export default function ProjectTabs({
           </div>
         ) : activeTab === "claude" ? (
           <ClaudeTab projectPath={project.path} projectName={project.name} />
+        ) : activeTab === "git" ? (
+          <GitTab projectPath={project.path} />
         ) : activeTab === "notes" ? (
           <DocsTab projectPath={project.path} />
         ) : activeTab === "whiteboard" ? (
