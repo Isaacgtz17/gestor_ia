@@ -1,0 +1,181 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ProjectEntry } from "../lib/config";
+import { projectsSnapshot, type ProjectSnapshot } from "../lib/overview";
+import { compareTasks, isOverdue, toIsoDate, todayIso, type Task } from "../lib/tasks";
+import { entryMinutes, formatMinutes, projectsTime, useActiveTimer, type ProjectTime } from "../lib/time";
+import { button } from "../lib/ui";
+
+interface Props {
+  projects: ProjectEntry[];
+  onOpenProject: (path: string) => void;
+}
+
+const DAY_NAMES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+
+/** Los siete días (AAAA-MM-DD) de la semana que empieza el lunes, desplazada `offset` semanas. */
+function weekDays(offset: number): string[] {
+  const monday = new Date();
+  const weekday = (monday.getDay() + 6) % 7; // lunes = 0
+  monday.setDate(monday.getDate() - weekday + offset * 7);
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(monday);
+    day.setDate(monday.getDate() + i);
+    return toIsoDate(day);
+  });
+}
+
+/** ¿La tarea toca trabajarse ese día? Sí, si el día cae entre su inicio y su fin. */
+function isOnDay(task: Task, day: string): boolean {
+  const start = task.inicio ?? task.fin;
+  const end = task.fin ?? task.inicio;
+  return !!start && !!end && start <= day && day <= end;
+}
+
+const PRIORITY_MARK: Record<string, string> = {
+  alta: "border-l-orange-700",
+  media: "border-l-stone-400",
+  baja: "border-l-stone-300 dark:border-l-stone-700",
+};
+
+/**
+ * Mi semana: tareas de todos los proyectos para cada día de la semana (según sus
+ * fechas de inicio y fin), las atrasadas arriba y el tiempo registrado por día.
+ */
+export default function WeekView({ projects, onOpenProject }: Props) {
+  const [offset, setOffset] = useState(0);
+  const [snapshots, setSnapshots] = useState<ProjectSnapshot[] | null>(null);
+  const [times, setTimes] = useState<ProjectTime[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useActiveTimer();
+
+  const days = weekDays(offset);
+  const from = days[0];
+  const to = days[6];
+  const pathsKey = projects.map((p) => p.path).join("|");
+
+  const reload = useCallback(async () => {
+    const paths = pathsKey === "" ? [] : pathsKey.split("|");
+    try {
+      setSnapshots(await projectsSnapshot(paths));
+      setTimes(await projectsTime(paths, from, to));
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [pathsKey, from, to]);
+
+  // Se recarga también al detener el cronómetro: aparece tiempo nuevo.
+  useEffect(() => {
+    reload();
+  }, [reload, timer?.inicio]);
+
+  if (error) return <div className="p-5 text-sm text-red-600 dark:text-red-400">{error}</div>;
+  if (!snapshots) return <div className="p-5 text-sm text-stone-500">Cargando…</div>;
+
+  const today = todayIso();
+  const nameOf = (path: string) => projects.find((p) => p.path === path)?.name ?? path;
+  const open = snapshots
+    .filter((s) => s.initialized)
+    .flatMap((s) => s.tasks.filter((t) => t.estado !== "hecha").map((task) => ({ task, path: s.path })));
+  const overdue = open
+    .filter(({ task }) => isOverdue(task))
+    .sort((a, b) => a.task.fin!.localeCompare(b.task.fin!));
+
+  const minutesOn = (day: string) =>
+    times
+      .flatMap((t) => t.records)
+      .filter((r) => r.inicio.slice(0, 10) === day)
+      .reduce((sum, r) => sum + entryMinutes(r), 0);
+  const weekMinutes = days.reduce((sum, day) => sum + minutesOn(day), 0);
+
+  const taskRow = (task: Task, path: string, extra?: string) => (
+    <button
+      key={path + task.archivo}
+      title={`${task.titulo} — ${nameOf(path)}`}
+      onClick={() => onOpenProject(path)}
+      className={`block w-full border-l-4 bg-white px-2 py-1 text-left hover:bg-orange-100 dark:bg-stone-900 dark:hover:bg-stone-800 ${
+        PRIORITY_MARK[task.prioridad] ?? PRIORITY_MARK.media
+      }`}
+    >
+      <span className="block truncate text-xs">{task.titulo}</span>
+      <span className="block truncate text-[11px] text-stone-500">
+        {extra ? `${extra} · ` : ""}
+        {nameOf(path)} · {task.id}
+      </span>
+    </button>
+  );
+
+  return (
+    <div className="flex h-full flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-base font-bold">Mi semana</h1>
+        <button className={button} onClick={() => setOffset((o) => o - 1)}>
+          ← Anterior
+        </button>
+        <button className={button} disabled={offset === 0} onClick={() => setOffset(0)}>
+          Esta semana
+        </button>
+        <button className={button} onClick={() => setOffset((o) => o + 1)}>
+          Siguiente →
+        </button>
+        <span className="text-xs text-stone-500">
+          {from} a {to}
+        </span>
+        <span className="ml-auto text-xs text-stone-500">
+          Tiempo registrado: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(weekMinutes)}</b>
+        </span>
+        <button className={button} onClick={reload}>
+          Actualizar
+        </button>
+      </div>
+
+      {overdue.length > 0 && (
+        <section className="shrink-0 border border-red-600 p-2">
+          <h2 className="mb-1.5 text-[11px] uppercase tracking-widest text-red-600 dark:text-red-400">
+            Atrasadas ({overdue.length})
+          </h2>
+          <div className="grid max-h-32 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-4">
+            {overdue.map(({ task, path }) => taskRow(task, path, `venció ${task.fin}`))}
+          </div>
+        </section>
+      )}
+
+      <div className="grid min-h-0 flex-1 grid-cols-7 gap-2">
+        {days.map((day, index) => {
+          const dayTasks = open
+            .filter(({ task }) => isOnDay(task, day) && !isOverdue(task))
+            .sort((a, b) => compareTasks(a.task, b.task));
+          const minutes = minutesOn(day);
+          const isToday = day === today;
+          return (
+            <section
+              key={day}
+              className={`flex min-h-0 min-w-0 flex-col border ${
+                isToday ? "border-orange-600" : "border-stone-300 dark:border-stone-700"
+              }`}
+            >
+              <header
+                className={`shrink-0 border-b px-2 py-1 ${
+                  isToday
+                    ? "border-orange-600 bg-orange-700 text-white"
+                    : "border-stone-300 text-stone-600 dark:border-stone-700 dark:text-stone-400"
+                }`}
+              >
+                <p className="truncate text-[11px] uppercase tracking-wider">
+                  {DAY_NAMES[index]} {day.slice(8)}
+                  {isToday ? " · hoy" : ""}
+                </p>
+                <p className={`text-[11px] ${isToday ? "text-orange-100" : "text-stone-500"}`}>
+                  {dayTasks.length} tareas · {minutes > 0 ? formatMinutes(minutes) : "sin tiempo"}
+                </p>
+              </header>
+              <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-stone-100 p-1.5 dark:bg-stone-900/40">
+                {dayTasks.map(({ task, path }) => taskRow(task, path))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

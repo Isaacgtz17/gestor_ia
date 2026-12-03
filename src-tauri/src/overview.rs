@@ -3,6 +3,7 @@
 use crate::milestones::{read_milestones, Milestone};
 use crate::project::planner_dir;
 use crate::tasks::{read_tasks, tasks_dir, Task};
+use crate::time::{read_range, TimeRecord};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -11,6 +12,24 @@ pub struct ProjectSnapshot {
     pub initialized: bool,
     pub tasks: Vec<Task>,
     pub milestones: Vec<Milestone>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProjectTime {
+    pub path: String,
+    pub records: Vec<TimeRecord>,
+}
+
+/// Tiempo registrado en cada proyecto entre dos fechas `YYYY-MM-DD` (ambas incluidas).
+#[tauri::command]
+pub fn projects_time(project_paths: Vec<String>, from: String, to: String) -> Vec<ProjectTime> {
+    project_paths
+        .into_iter()
+        .map(|path| ProjectTime {
+            records: read_range(&path, &from, &to),
+            path,
+        })
+        .collect()
 }
 
 /// Tareas e hitos de cada proyecto. Un proyecto sin `.planner/` o con archivos

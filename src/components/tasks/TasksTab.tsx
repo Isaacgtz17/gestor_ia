@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { startTaskSession } from "../../lib/claude";
 import { useTerminals } from "../../lib/terminals";
+import { startTimer, stopTimer, useActiveTimer } from "../../lib/time";
 import { saveMilestones, type Milestone } from "../../lib/milestones";
 import { initPlanner, watchProject } from "../../lib/projects";
 import {
@@ -22,6 +23,10 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
   const { initialized, tasks, fileErrors, milestones, error, setError, reload, patchTask } =
     useProjectData(projectPath);
   const { openTerminal } = useTerminals();
+  const timer = useActiveTimer();
+  // Solo cuenta el cronómetro si corre para una tarea de este proyecto.
+  const activeTimer =
+    timer && timer.projectPath === projectPath ? { taskId: timer.tarea, since: timer.inicio } : null;
   const [editing, setEditing] = useState<Task | null>(null);
   const [editingMilestones, setEditingMilestones] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -67,6 +72,12 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
     saveTask(projectPath, { ...task, estado: status })
       .catch((e) => setError(String(e)))
       .finally(reload);
+  }
+
+  function handleToggleTimer(task: Task) {
+    // Iniciar en otra tarea detiene y guarda la que estuviera corriendo (solo hay un cronómetro).
+    const action = activeTimer?.taskId === task.id ? stopTimer() : startTimer(projectPath, task.id, task.titulo);
+    action.catch((e) => setError(String(e)));
   }
 
   function toggleTag(tag: string) {
@@ -158,7 +169,14 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
       )}
 
       <div className="min-h-0 flex-1">
-        <KanbanBoard tasks={visibleTasks} allTasks={tasks} onOpen={setEditing} onMove={handleMove} />
+        <KanbanBoard
+          tasks={visibleTasks}
+          allTasks={tasks}
+          onOpen={setEditing}
+          onMove={handleMove}
+          activeTimer={activeTimer}
+          onToggleTimer={handleToggleTimer}
+        />
       </div>
 
       {editing && (

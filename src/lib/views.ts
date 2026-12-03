@@ -32,4 +32,4 @@ export const PROJECT_TABS: { id: ProjectTabId; label: string; stage: number }[] 
 /** Qué se muestra en el área principal: una vista global o un proyecto. */
 export type ActiveView =
   | { kind: "global"; id: GlobalViewId }
-  | { kind: "project"; path: string };
+  | { kind: "project"; path: string; /** Pestaña con la que se abre (por defecto, Tareas). */ tab?: ProjectTabId };

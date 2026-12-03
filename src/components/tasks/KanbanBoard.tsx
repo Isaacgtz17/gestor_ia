@@ -20,6 +20,9 @@ interface Props {
   allTasks: Task[];
   onOpen: (task: Task) => void;
   onMove: (task: Task, status: TaskStatus) => void;
+  /** Tarea con el cronómetro corriendo en este proyecto, y desde cuándo. */
+  activeTimer: { taskId: string; since: string } | null;
+  onToggleTimer: (task: Task) => void;
 }
 
 function Column({
@@ -28,12 +31,11 @@ function Column({
   tasks,
   allTasks,
   onOpen,
-}: {
+  activeTimer,
+  onToggleTimer,
+}: Pick<Props, "tasks" | "allTasks" | "onOpen" | "activeTimer" | "onToggleTimer"> & {
   status: TaskStatus;
   label: string;
-  tasks: Task[];
-  allTasks: Task[];
-  onOpen: (task: Task) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   return (
@@ -55,6 +57,10 @@ function Column({
             key={task.archivo}
             task={task}
             blockedBy={pendingDeps(task, allTasks).map((d) => d.id)}
+            timer={{
+              runningSince: activeTimer?.taskId === task.id ? activeTimer.since : null,
+              onToggle: () => onToggleTimer(task),
+            }}
             onOpen={onOpen}
           />
         ))}
@@ -64,7 +70,7 @@ function Column({
 }
 
 /** Tablero con una columna por estado. Arrastrar una tarjeta a otra columna cambia su estado. */
-export default function KanbanBoard({ tasks, allTasks, onOpen, onMove }: Props) {
+export default function KanbanBoard({ tasks, allTasks, onOpen, onMove, activeTimer, onToggleTimer }: Props) {
   const [dragging, setDragging] = useState<Task | null>(null);
   // Hay que mover 5 px para iniciar el arrastre; así un clic normal abre la tarea.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -96,6 +102,8 @@ export default function KanbanBoard({ tasks, allTasks, onOpen, onMove }: Props) 
             tasks={tasks.filter((t) => statusOf(t) === status.id).sort(compareTasks)}
             allTasks={allTasks}
             onOpen={onOpen}
+            activeTimer={activeTimer}
+            onToggleTimer={onToggleTimer}
           />
         ))}
       </div>

@@ -6,6 +6,7 @@ import ClaudeTab from "./claude/ClaudeTab";
 import Placeholder from "./Placeholder";
 import TasksTab from "./tasks/TasksTab";
 import TimelineTab from "./timeline/TimelineTab";
+import TimeTab from "./time/TimeTab";
 import DocsTab, { type DocFolderOption } from "./docs/DocsTab";
 import WhiteboardTab from "./whiteboard/WhiteboardTab";
 
@@ -32,11 +33,13 @@ interface Props {
   onDesktop: () => void;
   /** Paneles abiertos en total (se muestra junto a "Escritorio"). */
   paneCount: number;
+  /** Pestaña con la que se abre el proyecto. */
+  initialTab?: ProjectTabId;
 }
 
 /** Área de un proyecto: encabezado, barra de pestañas y contenido de la pestaña activa. */
-export default function ProjectTabs({ project, compact, onRestore, onDesktop, paneCount }: Props) {
-  const [activeTab, setActiveTab] = useState<ProjectTabId>("tasks");
+export default function ProjectTabs({ project, compact, onRestore, onDesktop, paneCount, initialTab }: Props) {
+  const [activeTab, setActiveTab] = useState<ProjectTabId>(initialTab ?? "tasks");
   const current = PROJECT_TABS.find((t) => t.id === activeTab) ?? PROJECT_TABS[0];
 
   const desktopButton = (
@@ -120,6 +123,8 @@ export default function ProjectTabs({ project, compact, onRestore, onDesktop, pa
           />
         ) : activeTab === "whiteboard" ? (
           <WhiteboardTab projectPath={project.path} />
+        ) : activeTab === "time" ? (
+          <TimeTab projectPath={project.path} />
         ) : (
           <Placeholder title={current.label} stage={current.stage} />
         )}

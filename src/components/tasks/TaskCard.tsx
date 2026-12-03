@@ -1,5 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { isOverdue, type Task } from "../../lib/tasks";
+import { formatClock, useElapsedSeconds } from "../../lib/time";
 
 const PRIORITY_STYLE: Record<string, string> = {
   alta: "bg-orange-700 text-white",
@@ -7,26 +8,61 @@ const PRIORITY_STYLE: Record<string, string> = {
   baja: "border border-stone-400 text-stone-500 dark:border-stone-600",
 };
 
+/** Cronómetro de la tarjeta: si está corriendo, desde cuándo, y cómo alternarlo. */
+export interface CardTimer {
+  /** Inicio del cronómetro si corre para esta tarea; `null` si no. */
+  runningSince: string | null;
+  onToggle: () => void;
+}
+
 interface BodyProps {
   task: Task;
   /** Ids de dependencias sin terminar: la tarea se muestra como bloqueada. */
   blockedBy?: string[];
+  timer?: CardTimer;
+}
+
+/** Botón de cronómetro: ▶ para iniciar; con el tiempo corriendo, ■ para detener. */
+function TimerButton({ timer }: { timer: CardTimer }) {
+  const seconds = useElapsedSeconds(timer.runningSince);
+  const running = timer.runningSince !== null;
+  return (
+    <button
+      title={running ? "Detener cronómetro y guardar el tiempo" : "Iniciar cronómetro en esta tarea"}
+      // Que el clic no abra la tarea ni empiece a arrastrar la tarjeta.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        timer.onToggle();
+      }}
+      className={`px-1 ${
+        running ? "bg-orange-700 text-white" : "text-stone-400 hover:text-orange-700 dark:hover:text-orange-400"
+      }`}
+    >
+      {running ? `■ ${formatClock(seconds)}` : "▶"}
+    </button>
+  );
 }
 
 /** Contenido visual de la tarjeta (se reutiliza para la copia que sigue al cursor). */
-export function TaskCardBody({ task, blockedBy = [] }: BodyProps) {
+export function TaskCardBody({ task, blockedBy = [], timer }: BodyProps) {
   const overdue = isOverdue(task);
   const blocked = blockedBy.length > 0 && task.estado !== "hecha";
   return (
     <div
       className={`border bg-white p-2 dark:bg-stone-900 ${
-        blocked
-          ? "border-dashed border-red-600 dark:border-red-500"
-          : "border-stone-300 dark:border-stone-700"
+        timer?.runningSince
+          ? "border-orange-600"
+          : blocked
+            ? "border-dashed border-red-600 dark:border-red-500"
+            : "border-stone-300 dark:border-stone-700"
       }`}
     >
       <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-stone-500">{task.id}</span>
+        <span className="flex items-center gap-1.5 text-stone-500">
+          {task.id}
+          {timer && <TimerButton timer={timer} />}
+        </span>
         <span className={`px-1.5 uppercase ${PRIORITY_STYLE[task.prioridad] ?? PRIORITY_STYLE.media}`}>
           {task.prioridad}
         </span>
@@ -62,7 +98,7 @@ interface Props extends BodyProps {
 }
 
 /** Tarjeta arrastrable. Un clic (sin arrastrar) abre la edición. */
-export default function TaskCard({ task, blockedBy, onOpen }: Props) {
+export default function TaskCard({ task, blockedBy, timer, onOpen }: Props) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.archivo });
   return (
     <div
@@ -74,7 +110,7 @@ export default function TaskCard({ task, blockedBy, onOpen }: Props) {
         isDragging ? "opacity-30" : ""
       }`}
     >
-      <TaskCardBody task={task} blockedBy={blockedBy} />
+      <TaskCardBody task={task} blockedBy={blockedBy} timer={timer} />
     </div>
   );
 }

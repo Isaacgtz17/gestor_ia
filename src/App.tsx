@@ -5,6 +5,7 @@ import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
 import Sidebar from "./components/Sidebar";
 import TerminalDock from "./components/terminal/TerminalDock";
+import WeekView from "./components/WeekView";
 import { TerminalsProvider, useTerminals } from "./lib/terminals";
 import { loadConfig, saveConfig, type AppConfig } from "./lib/config";
 import {
@@ -104,6 +105,12 @@ function AppShell() {
   // reducido a una barra compacta) o una pestaña a pantalla completa. Nunca las dos a la vez.
   const compact = maximized && !!activeProject;
 
+  /** Desde una vista global: abrir el proyecto directo en su tablero de tareas. */
+  function openProjectTasks(path: string) {
+    setActive({ kind: "project", path, tab: "tasks" });
+    setMaximized(false);
+  }
+
   return (
     <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
       <Sidebar
@@ -112,8 +119,9 @@ function AppShell() {
         theme={config.theme}
         onSelect={(view) => {
           setActive(view);
-          // Un proyecto se abre en su escritorio; las vistas globales necesitan toda el área.
-          setMaximized(view.kind === "project");
+          // Un proyecto se abre en su escritorio, salvo que se pida una pestaña concreta;
+          // las vistas globales necesitan toda el área.
+          setMaximized(view.kind === "project" && !view.tab);
         }}
         onToggleTheme={toggleTheme}
         onAddFolder={addFolder}
@@ -135,14 +143,14 @@ function AppShell() {
               project={activeProject}
               compact={compact}
               paneCount={terminals.length}
+              initialTab={active.kind === "project" ? active.tab : undefined}
               onRestore={() => setMaximized(false)}
               onDesktop={() => setMaximized(true)}
             />
-          ) : compact ? null : activeGlobal?.id === "progress" ? (
-            <ProgressView
-              projects={config.projects.filter((p) => !p.hidden)}
-              onOpenProject={(path) => setActive({ kind: "project", path })}
-            />
+          ) : activeGlobal?.id === "progress" ? (
+            <ProgressView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
+          ) : activeGlobal?.id === "week" ? (
+            <WeekView projects={config.projects.filter((p) => !p.hidden)} onOpenProject={openProjectTasks} />
           ) : (
             <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
           )}

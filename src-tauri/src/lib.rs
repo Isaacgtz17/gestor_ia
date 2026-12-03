@@ -8,6 +8,7 @@ mod project;
 mod pty;
 mod sessions;
 mod tasks;
+mod time;
 mod watcher;
 
 pub fn run() {
@@ -27,6 +28,15 @@ pub fn run() {
             milestones::list_milestones,
             milestones::save_milestones,
             overview::projects_snapshot,
+            overview::projects_time,
+            time::list_time_months,
+            time::list_time,
+            time::add_time,
+            time::update_time,
+            time::delete_time,
+            time::get_timer,
+            time::start_timer,
+            time::stop_timer,
             sessions::list_sessions,
             conversations::list_conversations,
             conversations::save_conversation,

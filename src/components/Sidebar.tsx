@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
 import { useTerminals } from "../lib/terminals";
+import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
 
 interface Props {
@@ -29,6 +30,8 @@ export default function Sidebar({
 }: Props) {
   const [showHidden, setShowHidden] = useState(false);
   const { terminals } = useTerminals();
+  const timer = useActiveTimer();
+  const elapsed = useElapsedSeconds(timer?.inicio ?? null);
   /** Cuántas terminales hay abiertas en la carpeta de un proyecto. */
   const openCount = (path: string) => terminals.filter((t) => t.projectPath === path).length;
   const hiddenCount = projects.filter((p) => p.hidden).length;
@@ -93,6 +96,28 @@ export default function Sidebar({
           })}
         </section>
       </nav>
+
+      {timer && (
+        <div className="flex items-stretch border-t border-orange-600 bg-orange-700 text-white">
+          <button
+            title={`Cronómetro en marcha: ${timer.tarea} ${timer.titulo}\n${timer.projectPath}\nClic para ir al proyecto`}
+            className="min-w-0 flex-1 px-3 py-1.5 text-left"
+            onClick={() => onSelect({ kind: "project", path: timer.projectPath, tab: "tasks" })}
+          >
+            <span className="block truncate text-[11px]">
+              ⏱ {timer.tarea} {timer.titulo}
+            </span>
+            <span className="block text-sm font-bold">{formatClock(elapsed)}</span>
+          </button>
+          <button
+            title="Detener y guardar el tiempo"
+            className="px-3 text-sm hover:bg-orange-600"
+            onClick={() => stopTimer().catch(() => {})}
+          >
+            ■
+          </button>
+        </div>
+      )}
 
       <div className="border-t border-stone-300 py-1 dark:border-stone-700">
         <div className="flex">
