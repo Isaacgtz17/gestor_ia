@@ -55,11 +55,22 @@ export function compareTasks(a: Task, b: Task): number {
   return byPriority !== 0 ? byPriority : a.id.localeCompare(b.id, undefined, { numeric: true });
 }
 
+/** Fecha local como YYYY-MM-DD. */
+export function toIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** Fecha local de hoy como YYYY-MM-DD. */
 export function todayIso(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return toIsoDate(new Date());
+}
+
+/** Hoy más (o menos) cierta cantidad de días, como YYYY-MM-DD. */
+export function isoDaysFromToday(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return toIsoDate(date);
 }
 
 /** Tarea sin terminar cuya fecha de fin ya pasó. */

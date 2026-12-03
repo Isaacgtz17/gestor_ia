@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../node_modules/frappe-gantt/dist/frappe-gantt.css";
 
 /* El tema oscuro se activa con la clase "dark" en <html> (ver lib/theme.ts). */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -30,4 +31,42 @@ button {
 * {
   scrollbar-width: thin;
   scrollbar-color: #78716c transparent;
+}
+
+/* ---- Timeline (frappe-gantt): colores por estado y misma estética que el resto ---- */
+
+.planner-gantt .gantt-container {
+  font-family: inherit;
+  border-radius: 0;
+}
+
+.planner-gantt .bar-wrapper .bar {
+  fill: #a8a29e; /* pendiente */
+  stroke: none;
+  outline: none;
+}
+.planner-gantt .bar-wrapper.estado-en_curso .bar {
+  fill: #c2410c;
+}
+.planner-gantt .bar-wrapper.estado-bloqueada .bar {
+  fill: #b91c1c;
+}
+.planner-gantt .bar-wrapper.estado-hecha .bar {
+  fill: #15803d;
+}
+.planner-gantt .bar-wrapper.gantt-hito .bar {
+  fill: #f59e0b;
+}
+
+/* Texto blanco dentro de las barras oscuras; el que no cabe y sale fuera usa el color normal. */
+.planner-gantt .bar-wrapper.estado-en_curso .bar-label:not(.big),
+.planner-gantt .bar-wrapper.estado-bloqueada .bar-label:not(.big),
+.planner-gantt .bar-wrapper.estado-hecha .bar-label:not(.big) {
+  fill: #fff;
+}
+.planner-gantt .bar-wrapper .bar-label {
+  fill: #1c1917;
+}
+.planner-gantt .bar-wrapper .bar-label.big {
+  fill: var(--g-text-dark);
 }

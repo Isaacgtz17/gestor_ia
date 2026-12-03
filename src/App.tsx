@@ -1,6 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import Placeholder from "./components/Placeholder";
+import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
 import Sidebar from "./components/Sidebar";
 import { loadConfig, saveConfig, type AppConfig } from "./lib/config";
@@ -112,6 +113,11 @@ export default function App() {
           {activeProject ? (
             // "key" reinicia la pestaña activa al cambiar de proyecto.
             <ProjectTabs key={activeProject.path} project={activeProject} />
+          ) : activeGlobal?.id === "progress" ? (
+            <ProgressView
+              projects={config.projects.filter((p) => !p.hidden)}
+              onOpenProject={(path) => setActive({ kind: "project", path })}
+            />
           ) : (
             <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
           )}

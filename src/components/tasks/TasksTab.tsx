@@ -1,66 +1,32 @@
-import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { getProjectInfo, initPlanner, watchProject } from "../../lib/projects";
+import { useMemo, useState } from "react";
+import { saveMilestones, type Milestone } from "../../lib/milestones";
+import { initPlanner, watchProject } from "../../lib/projects";
 import {
   deleteTask,
   emptyTask,
-  listTasks,
   PRIORITIES,
   saveTask,
   type Task,
-  type TaskList,
   type TaskStatus,
 } from "../../lib/tasks";
 import { button, buttonPrimary, input } from "../../lib/ui";
+import { useProjectData } from "../../lib/useProjectData";
+import MilestonesDialog from "../MilestonesDialog";
 import KanbanBoard from "./KanbanBoard";
 import TaskDialog from "./TaskDialog";
 
 /** Pestaña Tareas: inicializar `.planner/`, filtros y tablero Kanban. */
 export default function TasksTab({ projectPath }: { projectPath: string }) {
-  // null = todavía no se sabe si el proyecto tiene `.planner/`.
-  const [initialized, setInitialized] = useState<boolean | null>(null);
-  const [data, setData] = useState<TaskList>({ tasks: [], errors: [] });
-  const [error, setError] = useState<string | null>(null);
+  const { initialized, tasks, fileErrors, milestones, error, setError, reload, patchTask } =
+    useProjectData(projectPath);
   const [editing, setEditing] = useState<Task | null>(null);
+  const [editingMilestones, setEditingMilestones] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState("");
   const [tagFilter, setTagFilter] = useState<string[]>([]);
 
-  const reload = useCallback(async () => {
-    try {
-      const info = await getProjectInfo(projectPath);
-      setInitialized(info.initialized);
-      if (info.initialized) setData(await listTasks(projectPath));
-      setError(null);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, [projectPath]);
+  const allTags = useMemo(() => [...new Set(tasks.flatMap((t) => t.etiquetas))].sort(), [tasks]);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
-
-  // Recarga en vivo cuando cambia algo en `.planner/` (la app, Claude o un editor).
-  useEffect(() => {
-    let timer: number | undefined;
-    const unlisten = listen<string>("planner-changed", (event) => {
-      if (event.payload !== projectPath) return;
-      // Varios eventos seguidos (temporal + renombrar) se agrupan en una sola recarga.
-      window.clearTimeout(timer);
-      timer = window.setTimeout(reload, 150);
-    });
-    return () => {
-      window.clearTimeout(timer);
-      unlisten.then((stop) => stop());
-    };
-  }, [projectPath, reload]);
-
-  const allTags = useMemo(
-    () => [...new Set(data.tasks.flatMap((t) => t.etiquetas))].sort(),
-    [data.tasks],
-  );
-
-  const visibleTasks = data.tasks.filter(
+  const visibleTasks = tasks.filter(
     (t) =>
       (priorityFilter === "" || t.prioridad === priorityFilter) &&
       (tagFilter.length === 0 || tagFilter.some((tag) => t.etiquetas.includes(tag))),
@@ -87,12 +53,14 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
     await reload();
   }
 
+  async function handleSaveMilestones(list: Milestone[]) {
+    await saveMilestones(projectPath, list);
+    await reload();
+  }
+
   function handleMove(task: Task, status: TaskStatus) {
     // Se mueve de inmediato en pantalla y luego se guarda en el archivo.
-    setData((d) => ({
-      ...d,
-      tasks: d.tasks.map((t) => (t.archivo === task.archivo ? { ...t, estado: status } : t)),
-    }));
+    patchTask(task.archivo, { estado: status });
     saveTask(projectPath, { ...task, estado: status })
       .catch((e) => setError(String(e)))
       .finally(reload);
@@ -131,6 +99,9 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
         <button className={buttonPrimary} onClick={() => setEditing(emptyTask())}>
           + Nueva tarea
         </button>
+        <button className={button} onClick={() => setEditingMilestones(true)}>
+          Hitos ({milestones.length})
+        </button>
         <select
           className={`${input} !w-auto`}
           value={priorityFilter}
@@ -168,14 +139,14 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
           </button>
         )}
         <span className="ml-auto text-xs text-stone-500">
-          {filtering ? `${visibleTasks.length} de ${data.tasks.length}` : data.tasks.length} tareas
+          {filtering ? `${visibleTasks.length} de ${tasks.length}` : tasks.length} tareas
         </span>
       </div>
 
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      {data.errors.length > 0 && (
+      {fileErrors.length > 0 && (
         <div className="border border-red-600 px-2 py-1 text-xs text-red-700 dark:text-red-400">
-          {data.errors.map((e) => (
+          {fileErrors.map((e) => (
             <p key={e.archivo}>
               No se pudo leer {e.archivo}: {e.error}
             </p>
@@ -184,7 +155,7 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
       )}
 
       <div className="min-h-0 flex-1">
-        <KanbanBoard tasks={visibleTasks} onOpen={setEditing} onMove={handleMove} />
+        <KanbanBoard tasks={visibleTasks} allTasks={tasks} onOpen={setEditing} onMove={handleMove} />
       </div>
 
       {editing && (
@@ -192,9 +163,18 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
           // "key" reinicia el formulario al abrir otra tarea.
           key={editing.archivo || "nueva"}
           task={editing}
+          allTasks={tasks}
+          milestones={milestones}
           onSave={handleSave}
           onDelete={handleDelete}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {editingMilestones && (
+        <MilestonesDialog
+          milestones={milestones}
+          onSave={handleSaveMilestones}
+          onClose={() => setEditingMilestones(false)}
         />
       )}
     </div>

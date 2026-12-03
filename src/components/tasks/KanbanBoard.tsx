@@ -9,11 +9,15 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { useState } from "react";
+import { pendingDeps } from "../../lib/deps";
 import { compareTasks, STATUSES, statusOf, type Task, type TaskStatus } from "../../lib/tasks";
 import TaskCard, { TaskCardBody } from "./TaskCard";
 
 interface Props {
+  /** Tareas a mostrar (ya filtradas). */
   tasks: Task[];
+  /** Todas las tareas del proyecto, para resolver dependencias aunque estén filtradas. */
+  allTasks: Task[];
   onOpen: (task: Task) => void;
   onMove: (task: Task, status: TaskStatus) => void;
 }
@@ -22,11 +26,13 @@ function Column({
   status,
   label,
   tasks,
+  allTasks,
   onOpen,
 }: {
   status: TaskStatus;
   label: string;
   tasks: Task[];
+  allTasks: Task[];
   onOpen: (task: Task) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
@@ -45,7 +51,12 @@ function Column({
       </div>
       <div className="flex-1 space-y-2 overflow-y-auto p-2">
         {tasks.map((task) => (
-          <TaskCard key={task.archivo} task={task} onOpen={onOpen} />
+          <TaskCard
+            key={task.archivo}
+            task={task}
+            blockedBy={pendingDeps(task, allTasks).map((d) => d.id)}
+            onOpen={onOpen}
+          />
         ))}
       </div>
     </div>
@@ -53,7 +64,7 @@ function Column({
 }
 
 /** Tablero con una columna por estado. Arrastrar una tarjeta a otra columna cambia su estado. */
-export default function KanbanBoard({ tasks, onOpen, onMove }: Props) {
+export default function KanbanBoard({ tasks, allTasks, onOpen, onMove }: Props) {
   const [dragging, setDragging] = useState<Task | null>(null);
   // Hay que mover 5 px para iniciar el arrastre; así un clic normal abre la tarea.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -83,11 +94,16 @@ export default function KanbanBoard({ tasks, onOpen, onMove }: Props) {
             status={status.id}
             label={status.label}
             tasks={tasks.filter((t) => statusOf(t) === status.id).sort(compareTasks)}
+            allTasks={allTasks}
             onOpen={onOpen}
           />
         ))}
       </div>
-      <DragOverlay>{dragging && <TaskCardBody task={dragging} />}</DragOverlay>
+      <DragOverlay>
+        {dragging && (
+          <TaskCardBody task={dragging} blockedBy={pendingDeps(dragging, allTasks).map((d) => d.id)} />
+        )}
+      </DragOverlay>
     </DndContext>
   );
 }

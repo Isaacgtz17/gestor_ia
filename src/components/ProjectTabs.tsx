@@ -3,6 +3,7 @@ import type { ProjectEntry } from "../lib/config";
 import { PROJECT_TABS, type ProjectTabId } from "../lib/views";
 import Placeholder from "./Placeholder";
 import TasksTab from "./tasks/TasksTab";
+import TimelineTab from "./timeline/TimelineTab";
 
 /** Área de un proyecto: encabezado, barra de pestañas y contenido de la pestaña activa. */
 export default function ProjectTabs({ project }: { project: ProjectEntry }) {
@@ -35,6 +36,8 @@ export default function ProjectTabs({ project }: { project: ProjectEntry }) {
       <div className="min-h-0 flex-1">
         {activeTab === "tasks" ? (
           <TasksTab projectPath={project.path} />
+        ) : activeTab === "timeline" ? (
+          <TimelineTab projectPath={project.path} />
         ) : (
           <Placeholder title={current.label} stage={current.stage} />
         )}

@@ -4,7 +4,7 @@
 use crate::config::write_atomic;
 use crate::project::planner_dir;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -77,7 +77,7 @@ pub struct TaskList {
     pub errors: Vec<TaskFileError>,
 }
 
-fn tasks_dir(project_path: &str) -> PathBuf {
+pub fn tasks_dir(project_path: &str) -> PathBuf {
     planner_dir(project_path).join("tareas")
 }
 
@@ -146,7 +146,7 @@ fn task_file_names(dir: &Path) -> Vec<String> {
     names
 }
 
-fn read_tasks(dir: &Path) -> TaskList {
+pub fn read_tasks(dir: &Path) -> TaskList {
     let mut list = TaskList {
         tasks: Vec::new(),
         errors: Vec::new(),
@@ -227,6 +227,29 @@ fn now_timestamp() -> String {
     chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
+/// Indica si las dependencias de `task` forman un ciclo (A depende de B y B, directa
+/// o indirectamente, depende de A).
+fn creates_cycle(task: &TaskMeta, others: &[Task]) -> bool {
+    let deps_of: HashMap<&str, &Vec<String>> = others
+        .iter()
+        .filter(|t| t.meta.id != task.id)
+        .map(|t| (t.meta.id.as_str(), &t.meta.depende_de))
+        .collect();
+    let mut pending: Vec<&str> = task.depende_de.iter().map(String::as_str).collect();
+    let mut visited: HashSet<&str> = HashSet::new();
+    while let Some(id) = pending.pop() {
+        if id == task.id {
+            return true;
+        }
+        if visited.insert(id) {
+            if let Some(deps) = deps_of.get(id) {
+                pending.extend(deps.iter().map(String::as_str));
+            }
+        }
+    }
+    false
+}
+
 fn save_task_in(dir: &Path, mut task: Task) -> Result<Task, String> {
     task.meta.titulo = task.meta.titulo.trim().to_string();
     if task.meta.titulo.is_empty() {
@@ -236,6 +259,18 @@ fn save_task_in(dir: &Path, mut task: Task) -> Result<Task, String> {
     let existing = read_tasks(dir);
     if task.meta.id.is_empty() {
         task.meta.id = next_task_id(dir, &existing.tasks);
+    }
+
+    // Dependencias: sin repetidos, sin depender de sí misma y sin ciclos.
+    let own_id = task.meta.id.clone();
+    let mut seen: HashSet<String> = HashSet::new();
+    task.meta
+        .depende_de
+        .retain(|dep| dep != &own_id && seen.insert(dep.clone()));
+    if creates_cycle(&task.meta, &existing.tasks) {
+        return Err(format!(
+            "Las dependencias de {own_id} forman un ciclo: alguna de esas tareas ya depende de ella"
+        ));
     }
     if task.meta.creada.is_none() {
         task.meta.creada = Some(now_timestamp());
@@ -367,6 +402,30 @@ mod tests {
         assert_eq!(list.errors.len(), 1);
         // El número del archivo roto también cuenta para el siguiente id.
         assert_eq!(next_task_id(&dir, &list.tasks), "T-008");
+    }
+
+    #[test]
+    fn rejects_dependency_cycles() {
+        let dir = temp_dir("ciclos");
+        let mut base = Task::default();
+        base.meta.titulo = "Tarea".into();
+        let a = save_task_in(&dir, base.clone()).unwrap();
+        let mut b = base.clone();
+        b.meta.depende_de = vec![a.meta.id.clone()];
+        let b = save_task_in(&dir, b).unwrap();
+        let mut c = base;
+        c.meta.depende_de = vec![b.meta.id.clone()];
+        let c = save_task_in(&dir, c).unwrap();
+
+        // A -> C cerraría el ciclo A -> C -> B -> A.
+        let mut a_cycle = a.clone();
+        a_cycle.meta.depende_de = vec![c.meta.id.clone()];
+        assert!(save_task_in(&dir, a_cycle).is_err());
+
+        // Depender de sí misma y los repetidos se descartan sin error.
+        let mut a_self = a;
+        a_self.meta.depende_de = vec!["T-001".into(), "T-099".into(), "T-099".into()];
+        assert_eq!(save_task_in(&dir, a_self).unwrap().meta.depende_de, vec!["T-099"]);
     }
 
     #[test]

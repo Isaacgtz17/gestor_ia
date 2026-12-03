@@ -1,5 +1,7 @@
 mod claude_projects;
 mod config;
+mod milestones;
+mod overview;
 mod project;
 mod tasks;
 mod watcher;
@@ -17,6 +19,9 @@ pub fn run() {
             tasks::list_tasks,
             tasks::save_task,
             tasks::delete_task,
+            milestones::list_milestones,
+            milestones::save_milestones,
+            overview::projects_snapshot,
             watcher::watch_project
         ])
         .run(tauri::generate_context!())

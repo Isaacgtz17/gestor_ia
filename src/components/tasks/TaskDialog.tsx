@@ -1,16 +1,21 @@
 import { useState, type FormEvent } from "react";
-import { PRIORITIES, STATUSES, type Task } from "../../lib/tasks";
+import { wouldCreateCycle } from "../../lib/deps";
+import type { Milestone } from "../../lib/milestones";
+import { compareTasks, PRIORITIES, STATUSES, type Task } from "../../lib/tasks";
 import { button, buttonDanger, buttonPrimary, input, label } from "../../lib/ui";
 
 interface Props {
   task: Task;
+  /** Todas las tareas del proyecto (para elegir dependencias). */
+  allTasks: Task[];
+  milestones: Milestone[];
   onSave: (task: Task) => Promise<void>;
   onDelete: (task: Task) => Promise<void>;
   onClose: () => void;
 }
 
 /** Ventana para crear o editar una tarea. */
-export default function TaskDialog({ task, onSave, onDelete, onClose }: Props) {
+export default function TaskDialog({ task, allTasks, milestones, onSave, onDelete, onClose }: Props) {
   const isNew = task.archivo === "";
   const [draft, setDraft] = useState<Task>(task);
   const [tagsText, setTagsText] = useState(task.etiquetas.join(", "));
@@ -18,8 +23,19 @@ export default function TaskDialog({ task, onSave, onDelete, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const otherTasks = allTasks.filter((t) => t.archivo !== task.archivo).sort(compareTasks);
+
   function set<K extends keyof Task>(field: K, value: Task[K]) {
     setDraft((d) => ({ ...d, [field]: value }));
+  }
+
+  function toggleDependency(id: string) {
+    setDraft((d) => ({
+      ...d,
+      depende_de: d.depende_de.includes(id)
+        ? d.depende_de.filter((dep) => dep !== id)
+        : [...d.depende_de, id],
+    }));
   }
 
   async function run(action: () => Promise<void>) {
@@ -113,20 +129,70 @@ export default function TaskDialog({ task, onSave, onDelete, onClose }: Props) {
             </div>
           </div>
 
-          <div>
-            <label className={label}>Etiquetas (separadas por coma)</label>
-            <input
-              className={input}
-              placeholder="backend, auth"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={label}>Etiquetas (separadas por coma)</label>
+              <input
+                className={input}
+                placeholder="backend, auth"
+                value={tagsText}
+                onChange={(e) => setTagsText(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className={label}>Hito</label>
+              <select className={input} value={draft.hito ?? ""} onChange={(e) => set("hito", e.target.value || null)}>
+                <option value="">Sin hito</option>
+                {milestones.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id} — {m.nombre}
+                  </option>
+                ))}
+                {/* Hito guardado en la tarea que ya no existe en hitos.json */}
+                {draft.hito && !milestones.some((m) => m.id === draft.hito) && (
+                  <option value={draft.hito}>{draft.hito} (no existe)</option>
+                )}
+              </select>
+            </div>
           </div>
+
+          {otherTasks.length > 0 && (
+            <div>
+              <label className={label}>Depende de (debe terminarse antes)</label>
+              <div className="max-h-28 overflow-y-auto border border-stone-400 bg-white p-1 dark:border-stone-600 dark:bg-stone-950">
+                {otherTasks.map((other) => {
+                  const checked = draft.depende_de.includes(other.id);
+                  const cycle = !checked && wouldCreateCycle(task.id, other.id, allTasks);
+                  return (
+                    <label
+                      key={other.archivo}
+                      title={cycle ? `${other.id} ya depende de esta tarea` : undefined}
+                      className={`flex items-center gap-2 px-1 py-0.5 text-xs ${
+                        cycle ? "opacity-40" : "hover:bg-stone-200 dark:hover:bg-stone-800"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-orange-700"
+                        checked={checked}
+                        disabled={cycle}
+                        onChange={() => toggleDependency(other.id)}
+                      />
+                      <span className="text-stone-500">{other.id}</span>
+                      <span className={`truncate ${other.estado === "hecha" ? "line-through" : ""}`}>
+                        {other.titulo}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div>
             <label className={label}>Descripción (Markdown)</label>
             <textarea
-              rows={7}
+              rows={6}
               className={`${input} resize-y`}
               value={draft.descripcion}
               onChange={(e) => set("descripcion", e.target.value)}
