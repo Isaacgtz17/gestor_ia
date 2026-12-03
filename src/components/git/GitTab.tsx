@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   gitCommitFiles,
   gitOverview,
@@ -8,6 +8,8 @@ import {
   type GitOverview,
   type PullRequests,
 } from "../../lib/git";
+import { typeInTerminal, type TerminalTab } from "../../lib/terminals";
+import TerminalView from "../terminal/TerminalView";
 
 const HEADING = "mb-1 text-[11px] uppercase tracking-widest text-stone-500";
 const ROW = "flex gap-3 border-b border-stone-200 py-0.5 text-xs dark:border-stone-800";
@@ -19,6 +21,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </section>
   );
+}
+
+/** Comandos que se escriben en la terminal de la pestaña. Ninguno se envía solo: falta el Enter. */
+const QUICK_COMMANDS: { label: string; text: string; title: string }[] = [
+  { label: "pull", text: "git pull", title: "Traer lo nuevo del remoto" },
+  { label: "fetch", text: "git fetch --all --prune", title: "Consultar el remoto sin cambiar tus archivos (actualiza ↑ ↓)" },
+  { label: "status", text: "git status", title: "Ver qué cambió" },
+  { label: "commit", text: 'git add -A; git commit -m "', title: "Confirmar todo: escribe el mensaje, cierra la comilla y pulsa Enter" },
+  { label: "push", text: "git push", title: "Subir tus commits al remoto" },
+];
+
+/** Nombre de rama entre comillas de PowerShell, por si trae caracteres raros. */
+function quoted(name: string): string {
+  return `'${name.replace(/'/g, "''")}'`;
 }
 
 /** Marca y color de cada tipo de cambio, al estilo de git. */
@@ -47,6 +63,26 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   const [overview, setOverview] = useState<GitOverview | null>(null);
   const [pulls, setPulls] = useState<PullRequests | null>(null);
   const [showMerged, setShowMerged] = useState(false);
+
+  // Terminal propia de la pestaña, en la carpeta del proyecto. No es un panel del escritorio:
+  // vive mientras la pestaña está abierta y empieza limpia cada vez.
+  const terminal = useMemo<TerminalTab>(
+    () => ({
+      id: `git-${crypto.randomUUID().slice(0, 8)}`,
+      kind: "shell",
+      title: "git",
+      projectPath,
+      desk: projectPath,
+    }),
+    [projectPath],
+  );
+  const terminalBox = useRef<HTMLDivElement>(null);
+
+  /** Deja un comando escrito en la terminal y le pasa el teclado: se envía con Enter. */
+  function prepare(text: string) {
+    typeInTerminal(terminal.id, text);
+    terminalBox.current?.querySelector("textarea")?.focus();
+  }
   /** Commit desplegado y los archivos que tocó (`null` mientras se leen). */
   const [openCommit, setOpenCommit] = useState<{ hash: string; files: string[] | null } | null>(null);
 
@@ -109,9 +145,8 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   const shownBranches = showMerged ? branches : branches.filter((b) => b.current || !b.merged);
 
   return (
-    <div className="h-full overflow-y-auto p-4 text-stone-800 dark:text-stone-200">
-      {/* Ancho limitado: en pantallas anchas la fecha quedaba demasiado lejos del texto. */}
-      <div className="max-w-6xl">
+    <div className="flex h-full flex-col text-stone-800 lg:flex-row dark:text-stone-200">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:flex-[3]">
       {risky && (
         <section className="mb-5 border border-red-600 px-3 py-2 text-xs">
           <h2 className="mb-1 font-bold uppercase tracking-widest text-red-600">! Cuidado</h2>
@@ -200,7 +235,17 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
               }`}
             >
               {branch.current ? "* " : branch.agent ? "⑂ " : "  "}
-              {branch.name}
+              {branch.current ? (
+                branch.name
+              ) : (
+                <button
+                  title="Escribe en la terminal el comando para abrir esta rama"
+                  className="hover:text-orange-600"
+                  onClick={() => prepare(`git switch ${quoted(branch.name)}`)}
+                >
+                  {branch.name}
+                </button>
+              )}
             </span>
             <span
               className="w-28 shrink-0 text-right"
@@ -217,7 +262,13 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
               ) : branch.merged ? (
                 <span className="text-stone-500">✓ fusionada</span>
               ) : (
-                <span className="text-amber-600">+{branch.ahead} sin traer</span>
+                <button
+                  title="Escribe en la terminal el comando para fusionarla en la rama abierta"
+                  className="text-amber-600 hover:text-amber-400"
+                  onClick={() => prepare(`git merge ${quoted(branch.name)}`)}
+                >
+                  +{branch.ahead} sin traer
+                </button>
               )}
             </span>
             <span className="w-20 shrink-0 text-right text-stone-500">{branch.date}</span>
@@ -268,6 +319,37 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
           </div>
         ))}
       </Section>
+      </div>
+
+      <div className="flex h-72 shrink-0 flex-col border-t border-stone-300 lg:h-auto lg:min-w-0 lg:flex-[2] lg:border-t-0 lg:border-l dark:border-stone-700">
+        <div className="flex flex-wrap items-center gap-x-1 border-b border-stone-300 px-2 py-1 text-[11px] dark:border-stone-700">
+          <span className="pr-1 uppercase tracking-widest text-stone-500" title="Cada botón escribe el comando; tú pulsas Enter">
+            git
+          </span>
+          {QUICK_COMMANDS.map((command) => (
+            <button
+              key={command.label}
+              title={`${command.title}\n${command.text}`}
+              className="px-1.5 py-0.5 text-stone-600 hover:bg-orange-700 hover:text-white dark:text-stone-300"
+              onClick={() => prepare(command.text)}
+            >
+              {command.label}
+            </button>
+          ))}
+        </div>
+        <div
+          ref={terminalBox}
+          className="relative min-h-0 flex-1"
+          // Tras un Enter el comando pudo cambiar el repositorio: se vuelve a leer, dos veces
+          // por si tarda (un pull o un push van a la red).
+          onKeyDownCapture={(event) => {
+            if (event.key !== "Enter") return;
+            window.setTimeout(reload, 1500);
+            window.setTimeout(reload, 6000);
+          }}
+        >
+          <TerminalView key={terminal.id} terminal={terminal} visible focused={false} />
+        </div>
       </div>
     </div>
   );

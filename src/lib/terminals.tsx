@@ -366,6 +366,14 @@ export function sendToTerminal(terminalId: string, message: string): boolean {
   return true;
 }
 
+/** Escribe un texto en una terminal sin enviarlo: queda en el renglón hasta que se pulse Enter. */
+export function typeInTerminal(terminalId: string, text: string): boolean {
+  const send = senders.get(terminalId);
+  if (!send) return false;
+  send(text);
+  return true;
+}
+
 // ---- Comandos del PTY (ver src-tauri/src/pty.rs) ----
 
 export interface PtyOutput {

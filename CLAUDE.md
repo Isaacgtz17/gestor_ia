@@ -90,6 +90,9 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   anota `.planner/`, `.env` y `.env.*` en `.git/info/exclude` (local, no toca el `.gitignore`).
   No deshace lo ya confirmado: la pestaña Git avisa en rojo si `.planner/` o archivos con pinta
   de credenciales (`is_secret_name`) están versionados o sin ignorar.
+- **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no
+  está en la lista de paneles: vive mientras la pestaña está abierta. Los botones y los clics en
+  ramas usan `typeInTerminal`, que escribe el comando sin Enter: la app nunca ejecuta git sola.
 - **Agentes aislados** (⑂, Alt+A): `isolatedAgentOptions` abre `claude --worktree brakt-xxxx`.
   Claude Code crea la copia en `<proyecto>/.claude/worktrees/<nombre>` (rama `worktree-<nombre>`)
   y guarda la sesión bajo la carpeta de esa copia, no la del proyecto: por eso `TerminalView`
