@@ -41,8 +41,16 @@ export default function Sidebar({
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-900">
-      <div className="border-b border-stone-300 px-3 py-2 text-sm font-bold tracking-widest text-orange-800 dark:border-stone-700 dark:text-orange-500">
-        [ PLANNER ]
+      <div className="flex items-center border-b border-stone-300 dark:border-stone-700">
+        <span className="flex-1 px-3 py-2 text-sm font-bold tracking-widest text-orange-800 dark:text-orange-500">
+          [ PLANNER ]
+        </span>
+        <span
+          title="Buscar en todo: tareas, notas, ideas, conversaciones y proyectos"
+          className="px-3 text-[11px] text-stone-500"
+        >
+          Ctrl+K busca
+        </span>
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto py-2">

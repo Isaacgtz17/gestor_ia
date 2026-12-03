@@ -1,13 +1,43 @@
 # Planner
 
-Planificador de proyectos de escritorio integrado con Claude Code. Tauri 2 (Rust) + React + TypeScript + Tailwind. Uso personal, Windows 10/11.
+Planificador de proyectos de escritorio integrado con Claude Code. Uso personal, Windows 10/11.
 
-## Requisitos
+Tauri 2 (Rust) + React + TypeScript + Tailwind. Sin cuentas, sin servidor, sin base de datos: todo
+son archivos de texto dentro de cada proyecto.
+
+## Qué hace
+
+- **Escritorio de paneles**: terminales (PowerShell), sesiones de Claude Code, notas, diagramas y
+  pizarrones en un mosaico que se divide con clic derecho.
+- **Tareas**: Kanban, dependencias, hitos y timeline tipo Gantt.
+- **Claude Code**: lista de sesiones del proyecto, favoritas, notas, vínculo con tareas, "Trabajar con
+  Claude" desde una tarea y "Enviar a Claude" desde el pizarrón.
+- **Tiempo automático**: se calcula con las horas de los mensajes de cada sesión; cronómetro manual opcional.
+- **Reportes** diarios y semanales (plantilla sin IA, o resumen opcional con `claude -p`).
+- **Mi semana**, **Panel de progreso**, búsqueda global (**Ctrl+K**), captura rápida
+  (**Ctrl+Alt+Espacio**) e ícono en la bandeja.
+
+## Dónde viven los datos
+
+| Qué | Dónde |
+| --- | --- |
+| Datos de un proyecto | `<proyecto>\.planner\` (tareas, notas, diagramas, pizarrón, ideas, tiempo, reportes) |
+| Configuración global | `%APPDATA%\planner\config.json` |
+| Reportes globales | `%APPDATA%\planner\reportes\` |
+| Cronómetro en marcha | `%APPDATA%\planner\timer.json` |
+
+La carpeta `.planner\` es texto plano: Claude Code puede leerla y editarla, y se puede versionar con Git.
+La app la observa y se actualiza sola cuando cambia. Las sesiones de Claude (`~\.claude`) solo se leen,
+nunca se modifican.
+
+## Requisitos para compilar
 
 - **Node.js** 20 o superior
 - **Rust** (rustup, toolchain `stable-msvc`)
 - **Visual Studio Build Tools 2022** con la carga "Desarrollo para el escritorio con C++" (incluye Windows SDK)
-- **WebView2 Runtime** (ya viene con Windows 11)
+- **WebView2 Runtime** (ya viene con Windows 11; en Windows 10 se instala desde Microsoft)
+- **Claude Code** en el PATH (`claude`), para las sesiones y el resumen con IA
+- **Git** en el PATH, para los commits en los reportes
 
 Instalación de lo que falte:
 
@@ -16,6 +46,8 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--passive
 winget install --id Rustlang.Rustup
 ```
 
+Después de instalar Rust hay que abrir una terminal nueva para que `cargo` esté en el PATH.
+
 ## Desarrollo
 
 ```powershell
@@ -23,9 +55,34 @@ npm install
 npm run tauri dev
 ```
 
-Pruebas del backend: `cargo test` dentro de `src-tauri/`.
+Pruebas del backend (dentro de `src-tauri\`):
 
-## Datos
+```powershell
+cargo test
+# Pruebas manuales contra los datos reales de la máquina:
+cargo test real_daily_report -- --ignored --nocapture   # genera el reporte de hoy
+cargo test real_ai_summary -- --ignored --nocapture     # llama a claude -p (gasta unos cientos de tokens)
+```
 
-- Configuración global: `%APPDATA%\planner\config.json`
-- Datos de cada proyecto: `<proyecto>\.planner\` (a partir de la Etapa 1)
+## Instalador de Windows
+
+```powershell
+npm run tauri build
+```
+
+Genera los instaladores en `src-tauri\target\release\bundle\`:
+
+- `msi\Planner_<versión>_x64_es-ES.msi` (o `en-US`)
+- `nsis\Planner_<versión>_x64-setup.exe`
+
+La primera vez descarga WiX y NSIS automáticamente. El instalador no está firmado, así que Windows
+SmartScreen puede pedir confirmación al ejecutarlo.
+
+## Notas de uso
+
+- **Cerrar la ventana no cierra la app**: queda en la bandeja para que sigan corriendo terminales,
+  cronómetro y reportes. Para salir: clic derecho en el ícono de la bandeja → *Salir*.
+- **Consumo de tokens**: lo único que usa IA es el resumen de reportes, y es opcional (Ajustes).
+  Por defecto solo se usa al pulsar "Redactar con IA".
+- **Avisos de "Claude espera respuesta"**: opcionales, por proyecto (pestaña Claude → Integración).
+  Instalan hooks en `.claude\settings.local.json`; se quitan con el mismo botón.

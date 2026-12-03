@@ -11,6 +11,7 @@ import { compareTasks, saveTask } from "../../lib/tasks";
 import { useTerminals } from "../../lib/terminals";
 import { button, buttonPrimary, input, label } from "../../lib/ui";
 import { useProjectData } from "../../lib/useProjectData";
+import ClaudeSetup from "./ClaudeSetup";
 
 interface Props {
   projectPath: string;
@@ -184,6 +185,8 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
           </button>
           <span className="ml-auto text-xs text-stone-500">{rows.length} sesiones</span>
         </div>
+
+        <ClaudeSetup projectPath={projectPath} />
 
         {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
         {initialized === false && (

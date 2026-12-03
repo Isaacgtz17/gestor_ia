@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { docTitle, type DocFolder } from "../../lib/docs";
+import { useClaudeStates } from "../../lib/extras";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
 import { useTerminals, type Placement, type TerminalKind, type TerminalTab } from "../../lib/terminals";
 import DocEditor from "../docs/DocEditor";
@@ -79,6 +80,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
     resizeSplit,
   } = useTerminals();
   const [mode, setMode] = useState<DockMode>(() => (readStored(MODE_KEY) === "tabs" ? "tabs" : "mosaic"));
+  const claudeStates = useClaudeStates();
   const [menu, setMenu] = useState<AddMenu | null>(null);
   const [creating, setCreating] = useState<(Target & { folder: DocFolder }) | null>(null);
   const [picking, setPicking] = useState<Target | null>(null);
@@ -187,6 +189,31 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
     };
   }
 
+  /** Marca de estado de una sesión de Claude (solo si el proyecto tiene los avisos instalados). */
+  function stateBadge(pane: TerminalTab) {
+    const state = pane.sessionId ? claudeStates[pane.sessionId] : undefined;
+    if (!state) return null;
+    if (state === "waiting") {
+      return (
+        <span title="Claude espera tu respuesta o un permiso" className="animate-pulse px-1 text-[11px] font-bold text-amber-400">
+          ● espera
+        </span>
+      );
+    }
+    if (state === "done") {
+      return (
+        <span title="Claude terminó su turno" className="px-1 text-[11px] text-green-500">
+          ✓ listo
+        </span>
+      );
+    }
+    return (
+      <span title="Claude está trabajando" className="px-1 text-[11px] text-stone-500">
+        … trabajando
+      </span>
+    );
+  }
+
   const barButton = "px-2 py-1 text-xs text-stone-400 hover:bg-stone-800 hover:text-stone-100";
   const menuProject = menu?.pane ? menu.pane.projectPath : projectPath;
 
@@ -245,6 +272,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                 {paneIcon(t)}
                 {t.title}
               </button>
+              {stateBadge(t)}
               <button
                 title="Cerrar panel (si es una terminal, termina su proceso)"
                 className="px-2 py-1 text-xs hover:text-red-400"
@@ -352,6 +380,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                     {paneIcon(t)}
                     {t.title}
                   </span>
+                  {stateBadge(t)}
                   <button
                     title="Dividir: agregar otro panel junto a este"
                     className="px-2 hover:text-orange-400"

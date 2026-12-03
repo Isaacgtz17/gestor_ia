@@ -4,7 +4,9 @@ import Placeholder from "./components/Placeholder";
 import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
 import ReportsView from "./components/ReportsView";
+import SearchPalette from "./components/SearchPalette";
 import SettingsView from "./components/SettingsView";
+import type { SearchItem } from "./lib/extras";
 import Sidebar from "./components/Sidebar";
 import TerminalDock from "./components/terminal/TerminalDock";
 import WeekView from "./components/WeekView";
@@ -29,7 +31,22 @@ export default function App() {
 }
 
 function AppShell() {
-  const { terminals, maximized, setMaximized } = useTerminals();
+  const { terminals, maximized, setMaximized, openTerminal } = useTerminals();
+  const [searching, setSearching] = useState(false);
+
+  // Ctrl+K abre la búsqueda global desde cualquier parte, incluso con el foco en una terminal.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        event.stopPropagation();
+        setSearching((open) => !open);
+      }
+    };
+    // En fase de captura, para ganarle a la terminal (que si no se quedaría con la tecla).
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<ActiveView>({ kind: "global", id: "week" });
@@ -107,6 +124,37 @@ function AppShell() {
   // reducido a una barra compacta) o una pestaña a pantalla completa. Nunca las dos a la vez.
   const compact = maximized && !!activeProject;
 
+  /** Abre lo elegido en la búsqueda global. */
+  function handleSearchPick(item: SearchItem) {
+    setSearching(false);
+    const path = item.projectPath;
+    if (item.kind === "tarea") {
+      openProjectTasks(path);
+      return;
+    }
+    // Lo demás se abre en el escritorio del proyecto.
+    setActive({ kind: "project", path });
+    setMaximized(true);
+    if (item.kind === "conversacion") {
+      openTerminal({
+        kind: "claude",
+        title: item.title || "Claude",
+        projectPath: path,
+        sessionId: item.id,
+        args: ["--resume", item.id],
+      });
+    } else if (item.kind !== "proyecto") {
+      openTerminal({
+        kind: "doc",
+        title: item.title,
+        projectPath: path,
+        doc: { folder: item.kind, name: item.id },
+        docMode: "preview",
+        reuseKey: `doc:${path}:${item.kind}:${item.id}`,
+      });
+    }
+  }
+
   function openSettings() {
     setActive({ kind: "global", id: "settings" });
     setMaximized(false);
@@ -174,6 +222,14 @@ function AppShell() {
           fill={compact}
         />
       </main>
+
+      {searching && (
+        <SearchPalette
+          projects={config.projects.filter((p) => !p.hidden)}
+          onPick={handleSearchPick}
+          onClose={() => setSearching(false)}
+        />
+      )}
     </div>
   );
 }

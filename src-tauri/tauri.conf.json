@@ -12,11 +12,24 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Planner",
         "width": 1280,
         "height": 800,
         "minWidth": 900,
         "minHeight": 600
+      },
+      {
+        "label": "capture",
+        "title": "Planner — captura rápida",
+        "width": 560,
+        "height": 250,
+        "visible": false,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "center": true
       }
     ],
     "security": {

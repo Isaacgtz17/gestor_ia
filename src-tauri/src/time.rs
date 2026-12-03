@@ -295,6 +295,7 @@ pub fn start_timer(
     let json = serde_json::to_string_pretty(&timer).map_err(|e| e.to_string())?;
     write_atomic(&path, json.as_bytes())?;
     let _ = app.emit("timer-changed", Some(timer.clone()));
+    crate::tray::refresh_tooltip(&app);
     Ok(timer)
 }
 
@@ -304,6 +305,7 @@ pub fn stop_timer(app: AppHandle, discard: bool) -> Result<(), String> {
     let _guard = TIMER_LOCK.lock().map_err(|e| e.to_string())?;
     finish_timer(&timer_path()?, discard)?;
     let _ = app.emit("timer-changed", None::<ActiveTimer>);
+    crate::tray::refresh_tooltip(&app);
     Ok(())
 }
 

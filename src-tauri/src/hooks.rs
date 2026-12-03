@@ -1,0 +1,317 @@
+//! Avisos de Claude Code ("está esperando respuesta", "terminó").
+//!
+//! Es opcional y se instala por proyecto: se agregan hooks a
+//! `<proyecto>/.claude/settings.local.json` que, en cada evento, ejecutan un script
+//! pequeño. El script deja un archivo en `%APPDATA%\planner\signals\` y la app lo lee.
+//! Solo se tocan las entradas propias (las que nombran `planner-hook`); cualquier otro
+//! hook o ajuste del archivo se conserva.
+
+use crate::alerts::notify;
+use crate::config::{app_dir, write_atomic};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// Eventos de Claude Code que se escuchan.
+const EVENTS: [&str; 3] = ["UserPromptSubmit", "Stop", "Notification"];
+/// Texto que identifica nuestras entradas dentro del archivo de ajustes.
+const MARKER: &str = "planner-hook";
+
+const HOOK_SCRIPT: &str = r#"# Hook de Planner: guarda el aviso de Claude Code para que la app lo lea.
+$raw = [Console]::In.ReadToEnd()
+$dir = Join-Path $env:APPDATA 'planner\signals'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+[IO.File]::WriteAllText((Join-Path $dir ([guid]::NewGuid().ToString() + '.json')), $raw)
+"#;
+
+fn settings_path(project_path: &str) -> PathBuf {
+    Path::new(project_path)
+        .join(".claude")
+        .join("settings.local.json")
+}
+
+fn signals_dir() -> Result<PathBuf, String> {
+    Ok(app_dir()?.join("signals"))
+}
+
+/// Escribe el script del hook y devuelve el comando que lo ejecuta.
+fn hook_command() -> Result<String, String> {
+    let script = app_dir()?.join("hooks").join(format!("{MARKER}.ps1"));
+    write_atomic(&script, HOOK_SCRIPT.as_bytes())?;
+    // Con diagonales normales la ruta funciona igual desde cmd, PowerShell o bash.
+    let path = script.to_string_lossy().replace('\\', "/");
+    Ok(format!(
+        "powershell -NoProfile -ExecutionPolicy Bypass -File \"{path}\""
+    ))
+}
+
+/// ¿Esta entrada de hooks es de Planner?
+fn is_ours(entry: &Value) -> bool {
+    entry
+        .get("hooks")
+        .and_then(Value::as_array)
+        .is_some_and(|hooks| {
+            hooks.iter().any(|hook| {
+                hook.get("command")
+                    .and_then(Value::as_str)
+                    .is_some_and(|command| command.contains(MARKER))
+            })
+        })
+}
+
+/// Quita nuestras entradas del objeto de ajustes, dejando intacto todo lo demás.
+fn remove_ours(settings: &mut Map<String, Value>) {
+    let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
+        return;
+    };
+    for event in EVENTS {
+        if let Some(entries) = hooks.get_mut(event).and_then(Value::as_array_mut) {
+            entries.retain(|entry| !is_ours(entry));
+            if entries.is_empty() {
+                hooks.remove(event);
+            }
+        }
+    }
+    if hooks.is_empty() {
+        settings.remove("hooks");
+    }
+}
+
+/// Agrega nuestras entradas (reemplazando las anteriores si las había).
+fn add_ours(settings: &mut Map<String, Value>, command: &str) -> Result<(), String> {
+    remove_ours(settings);
+    let hooks = settings
+        .entry("hooks")
+        .or_insert_with(|| json!({}))
+        .as_object_mut()
+        .ok_or("El campo \"hooks\" del archivo no es un objeto")?;
+    for event in EVENTS {
+        let entries = hooks
+            .entry(event)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .ok_or_else(|| format!("hooks.{event} no es una lista"))?;
+        entries.push(json!({ "hooks": [{ "type": "command", "command": command }] }));
+    }
+    Ok(())
+}
+
+/// Lee el archivo de ajustes. Si no existe, objeto vacío; si está dañado, error (no se toca).
+fn read_settings(path: &Path) -> Result<Map<String, Value>, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
+        Err(e) => return Err(format!("No se pudo leer {}: {e}", path.display())),
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim().is_empty() {
+        return Ok(Map::new());
+    }
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(map)) => Ok(map),
+        _ => Err(format!(
+            "{} no es un JSON válido; no se modificó.",
+            path.display()
+        )),
+    }
+}
+
+fn write_settings(path: &Path, settings: &Map<String, Value>) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    write_atomic(path, (json + "\n").as_bytes())
+}
+
+/// ¿El proyecto tiene instalados los avisos de Planner?
+#[tauri::command]
+pub fn hooks_status(project_path: String) -> bool {
+    read_settings(&settings_path(&project_path))
+        .ok()
+        .and_then(|settings| settings.get("hooks").cloned())
+        .and_then(|hooks| hooks.as_object().cloned())
+        .is_some_and(|hooks| {
+            hooks
+                .values()
+                .filter_map(Value::as_array)
+                .flatten()
+                .any(is_ours)
+        })
+}
+
+/// Instala los avisos en `.claude/settings.local.json` del proyecto.
+#[tauri::command]
+pub fn install_hooks(project_path: String) -> Result<(), String> {
+    if !Path::new(&project_path).is_dir() {
+        return Err(format!("La carpeta no existe: {project_path}"));
+    }
+    let path = settings_path(&project_path);
+    let mut settings = read_settings(&path)?;
+    add_ours(&mut settings, &hook_command()?)?;
+    write_settings(&path, &settings)
+}
+
+/// Quita los avisos de Planner del proyecto.
+#[tauri::command]
+pub fn uninstall_hooks(project_path: String) -> Result<(), String> {
+    let path = settings_path(&project_path);
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut settings = read_settings(&path)?;
+    remove_ours(&mut settings);
+    write_settings(&path, &settings)
+}
+
+/// Estado de una sesión de Claude Code, para mostrarlo en su panel.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClaudeState {
+    session_id: String,
+    /// "working" (procesando), "done" (terminó su turno) o "waiting" (necesita respuesta o permiso).
+    state: &'static str,
+    message: String,
+    cwd: String,
+}
+
+fn parse_signal(text: &str) -> Option<ClaudeState> {
+    let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let state = match value.get("hook_event_name")?.as_str()? {
+        "UserPromptSubmit" => "working",
+        "Stop" => "done",
+        "Notification" => "waiting",
+        _ => return None,
+    };
+    let text_of = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    Some(ClaudeState {
+        session_id: text_of("session_id"),
+        state,
+        message: text_of("message"),
+        cwd: text_of("cwd"),
+    })
+}
+
+/// Lee y borra los avisos pendientes. Un archivo a medio escribir se deja para la siguiente pasada.
+fn drain_signals(dir: &Path) -> Vec<ClaudeState> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    // En orden de llegada, para que el último estado sea el que quede.
+    files.sort_by_key(|p| fs::metadata(p).and_then(|m| m.modified()).ok());
+
+    let mut states = Vec::new();
+    for file in files {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue; // todavía se está escribiendo
+        }
+        if let Some(state) = parse_signal(&text) {
+            states.push(state);
+        }
+        let _ = fs::remove_file(&file);
+    }
+    states
+}
+
+/// Revisa cada segundo si llegaron avisos y los pasa a la interfaz (y a una notificación si hace falta).
+pub fn start_signal_poller(app: AppHandle) {
+    let Ok(dir) = signals_dir() else { return };
+    let _ = fs::create_dir_all(&dir);
+    // Avisos de una ejecución anterior ya no sirven.
+    let _ = drain_signals(&dir);
+
+    std::thread::spawn(move || loop {
+        for state in drain_signals(&dir) {
+            let focused = app
+                .get_webview_window("main")
+                .and_then(|w| w.is_focused().ok())
+                .unwrap_or(false);
+            let project = Path::new(&state.cwd)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            match state.state {
+                "waiting" => {
+                    let body = if state.message.is_empty() {
+                        "Claude necesita tu respuesta.".to_string()
+                    } else {
+                        state.message.clone()
+                    };
+                    notify(&app, &format!("Claude espera — {project}"), &body);
+                }
+                // Que terminó solo se avisa si no estás mirando la app.
+                "done" if !focused => {
+                    notify(&app, &format!("Claude terminó — {project}"), "Ya puedes revisar su respuesta.");
+                }
+                _ => {}
+            }
+            let _ = app.emit("claude-state", state);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installs_and_removes_only_our_entries() {
+        // Ajustes con un hook ajeno y otro campo que no deben tocarse.
+        let mut settings: Map<String, Value> = serde_json::from_str(
+            r#"{"permissions":{"allow":["Bash(npm test)"]},
+                "hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo ajeno"}]}]}}"#,
+        )
+        .unwrap();
+
+        add_ours(&mut settings, "powershell -File \"C:/x/planner-hook.ps1\"").unwrap();
+        let hooks = settings["hooks"].as_object().unwrap();
+        assert_eq!(hooks["Stop"].as_array().unwrap().len(), 2);
+        assert_eq!(hooks["Notification"].as_array().unwrap().len(), 1);
+
+        // Instalar dos veces no duplica.
+        add_ours(&mut settings, "powershell -File \"C:/x/planner-hook.ps1\"").unwrap();
+        assert_eq!(settings["hooks"]["Stop"].as_array().unwrap().len(), 2);
+
+        remove_ours(&mut settings);
+        let hooks = settings["hooks"].as_object().unwrap();
+        assert_eq!(hooks.len(), 1);
+        assert_eq!(hooks["Stop"][0]["hooks"][0]["command"], "echo ajeno");
+        assert!(settings.contains_key("permissions"));
+    }
+
+    #[test]
+    fn removing_from_clean_settings_leaves_no_hooks_key() {
+        let mut settings = Map::new();
+        add_ours(&mut settings, "x planner-hook").unwrap();
+        remove_ours(&mut settings);
+        assert!(settings.is_empty());
+    }
+
+    #[test]
+    fn reads_signals_from_claude_code() {
+        let waiting = parse_signal(
+            r#"{"session_id":"abc","cwd":"C:\\p\\app","hook_event_name":"Notification","message":"Claude needs your permission"}"#,
+        )
+        .unwrap();
+        assert_eq!(waiting.state, "waiting");
+        assert_eq!(waiting.session_id, "abc");
+        assert_eq!(waiting.message, "Claude needs your permission");
+        assert_eq!(parse_signal(r#"{"hook_event_name":"Stop","session_id":"abc"}"#).unwrap().state, "done");
+        assert!(parse_signal(r#"{"hook_event_name":"OtroEvento"}"#).is_none());
+        assert!(parse_signal("no es json").is_none());
+    }
+}
