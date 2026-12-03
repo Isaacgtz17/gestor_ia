@@ -82,6 +82,7 @@ pub fn run() {
             claude_projects::detect_claude_projects,
             project::project_info,
             project::init_planner,
+            project::ignore_agent_worktrees,
             tasks::list_tasks,
             tasks::save_task,
             tasks::delete_task,

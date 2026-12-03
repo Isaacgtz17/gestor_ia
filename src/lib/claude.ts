@@ -80,3 +80,28 @@ export async function startTaskSession(
     maximize: true,
   });
 }
+
+/**
+ * Opciones para abrir un agente aislado: una sesión de Claude que trabaja en su propia copia
+ * del proyecto (git worktree), para que varios agentes no se pisen los archivos.
+ */
+export async function isolatedAgentOptions(projectPath: string, projectName: string): Promise<OpenTerminalOptions> {
+  // Que git no muestre las copias como archivos nuevos del proyecto. Falla si no hay git.
+  await invoke("ignore_agent_worktrees", { projectPath });
+  const sessionId = crypto.randomUUID();
+  const short = sessionId.slice(0, 4);
+  const worktree = `brakt-${short}`;
+  return {
+    kind: "claude",
+    title: `Claude ${projectName} ⑂${short}`,
+    projectPath,
+    sessionId,
+    worktree,
+    args: ["--worktree", worktree, "--session-id", sessionId],
+  };
+}
+
+/** Mensaje para pedirle a un agente aislado que lleve sus cambios al proyecto. */
+export const MERGE_REQUEST =
+  "Confirma tus cambios pendientes y fusiona la rama de esta copia de trabajo en la rama que tiene " +
+  "abierta la carpeta original del proyecto. Si hay conflictos, detente y explícamelos.";

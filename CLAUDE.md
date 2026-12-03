@@ -85,8 +85,14 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   atención (`request_user_attention`): continua cuando un agente espera, breve cuando terminó.
 - **Tarea y agente**: la tarjeta de una tarea muestra la marca de su agente (la última sesión de
   `task.conversaciones`, creada con "Trabajar con Claude"); clic va a su panel o reanuda la sesión.
+- **Agentes aislados** (⑂, Alt+A): `isolatedAgentOptions` abre `claude --worktree brakt-xxxx`.
+  Claude Code crea la copia en `<proyecto>/.claude/worktrees/<nombre>` (rama `worktree-<nombre>`)
+  y guarda la sesión bajo la carpeta de esa copia, no la del proyecto: por eso `TerminalView`
+  busca ahí al reanudar y `detect_claude_projects` descarta esas rutas. `ignore_agent_worktrees`
+  las anota en `.git/info/exclude`. "Traer sus cambios" solo le escribe al agente que fusione.
+  Sus sesiones no salen en la pestaña Sesiones ni en el tiempo del proyecto.
 - **Atajos con Alt** (en `Sidebar.tsx`, fase de captura para ganarle a la terminal): Alt+1…9
-  panel del proyecto, Alt+N agente nuevo, Alt+T terminal nueva, Alt+E siguiente agente que espera o que terminó sin que lo hayas visto, Alt+↑/↓
+  panel del proyecto, Alt+N agente nuevo, Alt+A agente aislado, Alt+T terminal nueva, Alt+E siguiente agente que espera o que terminó sin que lo hayas visto, Alt+↑/↓
   cambiar de proyecto (salvo en el editor de notas, donde mueve el renglón). Con Ctrl no cuentan (sería AltGr).
 - **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
   lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.

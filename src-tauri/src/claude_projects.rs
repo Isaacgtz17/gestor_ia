@@ -112,6 +112,12 @@ fn decode_from_disk(encoded: &str) -> Option<PathBuf> {
     resolve_encoded(&root, &encoded[3..])
 }
 
+/// ¿La ruta es una copia de trabajo creada con `claude --worktree`? Viven en
+/// `<proyecto>/.claude/worktrees/<nombre>`.
+fn is_agent_worktree(path: &str) -> bool {
+    path.replace('\\', "/").to_ascii_lowercase().contains("/.claude/worktrees/")
+}
+
 /// Lista los proyectos de Claude Code cuya carpeta todavía existe.
 #[tauri::command]
 pub fn detect_claude_projects() -> Vec<DetectedProject> {
@@ -135,6 +141,10 @@ pub fn detect_claude_projects() -> Vec<DetectedProject> {
             continue;
         }
         let path_text = path.to_string_lossy().to_string();
+        // Las copias de trabajo de los agentes aislados no son proyectos aparte.
+        if is_agent_worktree(&path_text) {
+            continue;
+        }
         if projects
             .iter()
             .any(|p| p.path.eq_ignore_ascii_case(&path_text))
@@ -157,6 +167,13 @@ pub fn detect_claude_projects() -> Vec<DetectedProject> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn agent_worktrees_are_not_projects() {
+        assert!(is_agent_worktree("C:\\p\\app\\.claude\\worktrees\\brakt-1a2b"));
+        assert!(!is_agent_worktree("C:\\p\\app"));
+        assert!(!is_agent_worktree("C:\\p\\worktrees\\app"));
+    }
 
     #[test]
     fn encodes_like_claude_code() {

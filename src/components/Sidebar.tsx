@@ -10,7 +10,7 @@ import {
 } from "@dnd-kit/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
-import { emptyMeta, listConversations, saveConversation } from "../lib/claude";
+import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
@@ -71,6 +71,13 @@ export default function Sidebar({
   onMove,
 }: Props) {
   const [showHidden, setShowHidden] = useState(false);
+  /** Aviso corto bajo la lista (p. ej. un proyecto sin git no admite agentes aislados). */
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const { terminals, activeId, maximized, openTerminal, setActiveId, renameTerminal } = useTerminals();
   const agentInfo = useAgentInfo();
   /** Agente al que se le está cambiando el nombre (doble clic). */
@@ -103,6 +110,14 @@ export default function Sidebar({
       sessionId,
       args: ["--session-id", sessionId],
     });
+  }
+
+  /** Abre un agente aislado: trabaja en su propia copia del proyecto para no chocar con otros. */
+  function newIsolatedAgent(project: ProjectEntry) {
+    onSelect({ kind: "project", path: project.path });
+    isolatedAgentOptions(project.path, project.name)
+      .then((options) => openTerminal(options))
+      .catch((e) => setNotice(String(e)));
   }
 
   /** Abre una terminal PowerShell en la carpeta del proyecto. */
@@ -215,6 +230,10 @@ export default function Sidebar({
       newShell(project);
       return true;
     }
+    if (key === "a") {
+      newIsolatedAgent(project);
+      return true;
+    }
     if (/^[1-9]$/.test(key)) {
       const pane = panesOf(project.path)[Number(key) - 1];
       if (pane) goToAgent(pane);
@@ -260,7 +279,7 @@ export default function Sidebar({
           </button>
         )}
         <span
-          title={"Buscar en todo: tareas, notas, conversaciones y proyectos\n\nAtajos:\nAlt+1…9  ir a un panel del proyecto\nAlt+N  nuevo agente\nAlt+T  nueva terminal\nAlt+E  ir al agente que espera o terminó\nAlt+↑ / ↓  cambiar de proyecto"}
+          title={"Buscar en todo: tareas, notas, conversaciones y proyectos\n\nAtajos:\nAlt+1…9  ir a un panel del proyecto\nAlt+N  nuevo agente\nAlt+A  agente aislado (su propia copia)\nAlt+T  nueva terminal\nAlt+E  ir al agente que espera o terminó\nAlt+↑ / ↓  cambiar de proyecto"}
           className="px-3 text-[11px] text-stone-500"
         >
           Ctrl+K busca
@@ -318,6 +337,13 @@ export default function Sidebar({
                   ›
                 </button>
                 <button
+                  title="Agente aislado: trabaja en su propia copia para no chocar con otros agentes (Alt+A en el proyecto abierto)"
+                  className="hidden w-7 shrink-0 text-orange-700 hover:bg-stone-300 group-hover:block dark:text-orange-500 dark:hover:bg-stone-800"
+                  onClick={() => newIsolatedAgent(project)}
+                >
+                  ⑂
+                </button>
+                <button
                   title="Nuevo agente en este proyecto (Alt+N en el proyecto abierto)"
                   className="hidden w-7 shrink-0 text-orange-700 hover:bg-stone-300 group-hover:block dark:text-orange-500 dark:hover:bg-stone-800"
                   onClick={() => newAgent(project)}
@@ -345,7 +371,7 @@ export default function Sidebar({
                       />
                     ) : (
                       <button
-                        title={`${agent.title}${info?.message ? `\n${info.message}` : ""}\nClic: ir a este panel · Doble clic: cambiarle el nombre`}
+                        title={`${agent.title}${agent.worktree ? `\nAislado: trabaja en su copia (rama worktree-${agent.worktree}). Clic derecho en su panel → Traer sus cambios.` : ""}${info?.message ? `\n${info.message}` : ""}\nClic: ir a este panel · Doble clic: cambiarle el nombre`}
                         className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 py-0.5 pr-2 pl-6 text-left text-xs ${
                           isCurrent
                             ? "bg-stone-300 text-stone-900 dark:bg-stone-800 dark:text-stone-100"
@@ -381,6 +407,7 @@ export default function Sidebar({
             );
           })}
           </DndContext>
+          {notice && <p className="px-3 pt-1 text-[11px] text-amber-600 dark:text-amber-500">{notice}</p>}
           {hiddenCount > 0 && (
             <button
               className="mt-1 w-full px-3 py-0.5 text-left text-[11px] text-stone-500 hover:text-stone-900 dark:hover:text-stone-100"

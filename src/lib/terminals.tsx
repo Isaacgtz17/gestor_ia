@@ -39,6 +39,11 @@ export interface OpenTerminalOptions {
   args?: string[];
   /** Sesión de Claude asociada: si ya hay una terminal con ella, se reutiliza. */
   sessionId?: string;
+  /**
+   * Agente aislado: nombre de su copia de trabajo (`claude --worktree`). Trabaja en
+   * `<proyecto>/.claude/worktrees/<nombre>`, en la rama `worktree-<nombre>`, sin tocar el proyecto.
+   */
+  worktree?: string;
   /** Sin efecto: abrir un panel siempre lleva al escritorio. Se conserva por compatibilidad. */
   maximize?: boolean;
 }

@@ -94,11 +94,18 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       try {
         let args = terminal.args ?? [];
         if (terminal.restored && terminal.sessionId) {
-          const sessions = terminal.projectPath ? await listSessions(terminal.projectPath).catch(() => []) : [];
+          // La sesión de un agente aislado se guarda bajo la carpeta de su copia, no la del proyecto.
+          const home =
+            terminal.projectPath && terminal.worktree
+              ? `${terminal.projectPath}\\.claude\\worktrees\\${terminal.worktree}`
+              : terminal.projectPath;
+          const sessions = home ? await listSessions(home).catch(() => []) : [];
           const exists = sessions.some((s) => s.sessionId === terminal.sessionId);
           if (terminal.kind === "claude") {
             // Si la sesión llegó a guardarse se reanuda; si nunca se usó, se crea con el mismo id.
-            args = [exists ? "--resume" : "--session-id", terminal.sessionId];
+            args = exists
+              ? ["--resume", terminal.sessionId]
+              : [...(terminal.worktree ? ["--worktree", terminal.worktree] : []), "--session-id", terminal.sessionId];
           } else if (exists) {
             // En una terminal, los argumentos son los del `claude` con el que arranca (ver pty.rs).
             args = ["--resume", terminal.sessionId];

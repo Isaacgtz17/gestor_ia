@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { isolatedAgentOptions, MERGE_REQUEST } from "../../lib/claude";
 import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
-import { isAgent, useTerminals, type Placement, type TerminalKind, type TerminalTab } from "../../lib/terminals";
+import {
+  isAgent,
+  sendToTerminal,
+  useTerminals,
+  type Placement,
+  type TerminalKind,
+  type TerminalTab,
+} from "../../lib/terminals";
 import { useProjectData } from "../../lib/useProjectData";
 import DocEditor from "../docs/DocEditor";
 import PlannerInit from "../PlannerInit";
@@ -173,6 +181,20 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
       target.placement,
     );
     ensureMosaic(target.placement);
+  }
+
+  /** Agente que trabaja en su propia copia del proyecto (ver `isolatedAgentOptions`). */
+  function openIsolatedAgent(target: Target) {
+    const path = target.projectPath;
+    if (!path) return;
+    isolatedAgentOptions(path, folderName(path) ?? projectName ?? "")
+      .then((options) => {
+        openTerminal({ ...options, desk }, target.placement);
+        ensureMosaic(target.placement);
+      })
+      .catch(() => {
+        // Proyecto sin git: no se puede aislar. La barra lateral explica el motivo con Alt+A.
+      });
   }
 
   function openDoc(target: Target, folder: DocFolder, name: string, isNew: boolean) {
@@ -501,6 +523,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
           </p>
           {menuRow("› Terminal (PowerShell)", false, (target) => openShellOrClaude("shell", target))}
           {menuRow("✳ Claude Code", !menuProject, (target) => openShellOrClaude("claude", target))}
+          {menuRow("⑂ Claude aislado (su propia copia)", !menuProject, openIsolatedAgent)}
           <div className="my-1 border-t border-stone-700" />
           {DOC_KINDS.map((kind) =>
             menuRow(`${kind.icon} ${kind.label} nuevo`.replace("Nota nuevo", "Nota nueva"), !menuProject, (target) =>
@@ -528,6 +551,15 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               onClick={() => moveTerminal(menu.pane!.id, menu.pane!.projectPath!)}
             >
               ↩ Devolver a su proyecto
+            </button>
+          )}
+          {menu.pane?.worktree && (
+            <button
+              title="Le pide al agente que fusione su rama en el proyecto"
+              className="block w-full px-3 py-1 text-left text-xs text-stone-200 hover:bg-orange-700 hover:text-white"
+              onClick={() => sendToTerminal(menu.pane!.id, MERGE_REQUEST)}
+            >
+              ⇣ Traer sus cambios al proyecto
             </button>
           )}
           {menu.pane && (

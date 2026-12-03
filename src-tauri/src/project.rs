@@ -70,6 +70,39 @@ pub fn init_planner(project_path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Línea que hace que git ignore las copias de trabajo de los agentes aislados.
+const WORKTREES_IGNORE: &str = ".claude/worktrees/";
+
+/// Devuelve el contenido de `.git/info/exclude` con la línea de las copias, o `None` si ya estaba.
+fn with_worktrees_ignored(existing: &str) -> Option<String> {
+    if existing.lines().any(|line| line.trim() == WORKTREES_IGNORE) {
+        return None;
+    }
+    let mut text = existing.to_string();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(WORKTREES_IGNORE);
+    text.push('\n');
+    Some(text)
+}
+
+/// Antes de abrir un agente aislado: anota en `.git/info/exclude` (solo local, no se versiona)
+/// que se ignoren sus copias, para que no salgan como archivos nuevos del proyecto.
+#[tauri::command]
+pub fn ignore_agent_worktrees(project_path: String) -> Result<(), String> {
+    let git = Path::new(&project_path).join(".git");
+    if !git.is_dir() {
+        return Err("Un agente aislado necesita que el proyecto use git.".to_string());
+    }
+    let exclude = git.join("info").join("exclude");
+    let existing = fs::read_to_string(&exclude).unwrap_or_default();
+    match with_worktrees_ignored(&existing) {
+        Some(text) => write_atomic(&exclude, text.as_bytes()),
+        None => Ok(()),
+    }
+}
+
 fn pretty(value: &serde_json::Value) -> Result<String, String> {
     serde_json::to_string_pretty(value)
         .map(|s| s + "\n")
@@ -104,5 +137,12 @@ mod tests {
         let hitos = fs::read_to_string(root.join(".planner/hitos.json")).unwrap();
         assert!(hitos.contains("H-01"));
         assert!(project_info(path).initialized);
+    }
+
+    #[test]
+    fn worktrees_line_is_added_once() {
+        assert_eq!(with_worktrees_ignored("").unwrap(), ".claude/worktrees/\n");
+        assert_eq!(with_worktrees_ignored("# x\n*.log").unwrap(), "# x\n*.log\n.claude/worktrees/\n");
+        assert!(with_worktrees_ignored("a\n.claude/worktrees/\n").is_none());
     }
 }
