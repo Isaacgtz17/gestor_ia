@@ -8,6 +8,7 @@ import {
   type GitOverview,
   type PullRequests,
 } from "../../lib/git";
+import { GIT_CHANGED, GIT_REMOTE } from "../../lib/gitRemote";
 import { typeInTerminal, type TerminalTab } from "../../lib/terminals";
 import TerminalView from "../terminal/TerminalView";
 
@@ -155,10 +156,16 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
       reloadPulls();
     };
     const stop = listen("claude-state", soon);
+    // La barra lateral consultó el remoto y cambió lo que falta por traer en este proyecto.
+    const onRemote = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === projectPath) soon();
+    };
+    window.addEventListener(GIT_REMOTE, onRemote);
     window.addEventListener("focus", onFocus);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener(GIT_REMOTE, onRemote);
       stop.then((off) => off());
     };
   }, [reload, reloadPulls]);
@@ -217,8 +224,19 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
             ⑂ {status.branch || "(commit suelto)"}
           </span>
           {status.upstream ? (
-            <span className="text-stone-500" title={`Sigue a ${status.upstream}. Dato de la última vez que se consultó el remoto.`}>
-              ↑{status.ahead} ↓{status.behind}
+            <span className="text-stone-500" title={`Sigue a ${status.upstream}. El remoto se consulta solo cada 10 minutos; «fetch» lo consulta ya.`}>
+              ↑{status.ahead}{" "}
+              {status.behind > 0 ? (
+                <button
+                  title="Hay commits nuevos en el remoto: escribe «git pull» en la terminal"
+                  className="font-bold text-sky-500 hover:text-sky-400"
+                  onClick={() => prepare("git pull")}
+                >
+                  ↓{status.behind} traer
+                </button>
+              ) : (
+                "↓0"
+              )}
             </span>
           ) : (
             <span className="text-stone-500" title="Esta rama no está subida a ningún remoto">sin remoto</span>
@@ -413,7 +431,11 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
           onKeyDownCapture={(event) => {
             if (event.key !== "Enter") return;
             window.setTimeout(reload, 1500);
-            window.setTimeout(reload, 6000);
+            window.setTimeout(() => {
+              reload();
+              // Y que la barra lateral vuelva a contar lo que falta por traer (p. ej. tras un pull).
+              window.dispatchEvent(new CustomEvent(GIT_CHANGED, { detail: projectPath }));
+            }, 6000);
           }}
         >
           <TerminalView key={terminal.id} terminal={terminal} visible focused={false} />

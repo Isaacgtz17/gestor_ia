@@ -341,6 +341,29 @@ pub fn git_commit_files(project_path: String, hash: String) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Consulta el remoto (`git fetch`, que no toca los archivos de trabajo) y devuelve cuántos
+/// commits suyos faltan por traer a la rama abierta. `None` si no hay git, rama remota o red.
+#[tauri::command(async)]
+pub fn git_check_remote(project_path: String) -> Option<u32> {
+    let path = project_path.as_str();
+    // Sin rama remota que seguir no hay nada que consultar.
+    git(path, &["rev-parse", "--abbrev-ref", "@{u}"])?;
+    let mut fetch = Command::new("git");
+    fetch
+        .arg("-C")
+        .arg(path)
+        .args(["fetch", "--quiet"])
+        // Sin ventana no se puede contestar: si pide usuario o contraseña, que falle y ya.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .stdin(std::process::Stdio::null());
+    hide_console(&mut fetch);
+    if !fetch.output().ok()?.status.success() {
+        return None;
+    }
+    git(path, &["rev-list", "--count", "HEAD..@{u}"])?.trim().parse().ok()
+}
+
 /// PR abiertos del proyecto, con la herramienta `gh` del usuario (consulta a GitHub).
 #[tauri::command(async)]
 pub fn git_pull_requests(project_path: String) -> PullRequests {

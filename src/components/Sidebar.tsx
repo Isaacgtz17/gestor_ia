@@ -10,6 +10,7 @@ import {
 } from "@dnd-kit/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
+import { useRemoteNews } from "../lib/gitRemote";
 import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
@@ -191,6 +192,8 @@ export default function Sidebar({
   const timer = useActiveTimer();
   const elapsed = useElapsedSeconds(timer?.inicio ?? null);
   const hiddenCount = projects.filter((p) => p.hidden).length;
+  // Commits que alguien subió al remoto y faltan por traer, por proyecto visible.
+  const remoteNews = useRemoteNews(projects.filter((p) => !p.hidden).map((p) => p.path));
   // `projects` ya viene en el orden a mostrar (a mano o alfabético).
   const shown = projects.filter((p) => showHidden || !p.hidden);
   // Los proyectos con algo abierto (agentes, terminales…) suben al principio de la lista.
@@ -321,6 +324,14 @@ export default function Sidebar({
                   onClick={() => onSelect({ kind: "project", path: project.path })}
                 >
                   {project.name}
+                  {remoteNews[project.path] > 0 && (
+                    <span
+                      title={`Hay ${remoteNews[project.path]} commits nuevos en el remoto: pestaña Git → pull`}
+                      className={`ml-2 text-[11px] font-normal ${isActive ? "text-white" : "text-sky-500"}`}
+                    >
+                      ↓{remoteNews[project.path]}
+                    </span>
+                  )}
                 </button>
                 <button
                   title={project.hidden ? "Mostrar proyecto" : "Ocultar proyecto"}
