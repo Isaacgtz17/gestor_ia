@@ -30,10 +30,12 @@ interface Props {
   onRestore: () => void;
   /** Vuelve al escritorio de paneles. */
   onDesktop: () => void;
+  /** Paneles abiertos en total (se muestra junto a "Escritorio"). */
+  paneCount: number;
 }
 
 /** Área de un proyecto: encabezado, barra de pestañas y contenido de la pestaña activa. */
-export default function ProjectTabs({ project, compact, onRestore, onDesktop }: Props) {
+export default function ProjectTabs({ project, compact, onRestore, onDesktop, paneCount }: Props) {
   const [activeTab, setActiveTab] = useState<ProjectTabId>("tasks");
   const current = PROJECT_TABS.find((t) => t.id === activeTab) ?? PROJECT_TABS[0];
 
@@ -49,13 +51,16 @@ export default function ProjectTabs({ project, compact, onRestore, onDesktop }: 
       }`}
     >
       ▦ Escritorio
+      {paneCount > 0 && (
+        <span title="Paneles abiertos (siguen activos aunque estés en otra pestaña)"> ·{paneCount}</span>
+      )}
     </button>
   );
 
   const tabButtons = PROJECT_TABS.map((tab) => (
     <button
       key={tab.id}
-      title={compact ? `Ir a ${tab.label} (restaura el tamaño de las terminales)` : undefined}
+      title={compact ? `Ver ${tab.label} a pantalla completa (los paneles siguen abiertos)` : undefined}
       onClick={() => {
         setActiveTab(tab.id);
         if (compact) onRestore();

@@ -7,8 +7,6 @@ import BoardPanel from "../whiteboard/BoardPanel";
 import { DOC_KINDS, NewDocDialog, OpenDocDialog } from "./PaneDialogs";
 import TerminalView from "./TerminalView";
 
-const MIN_HEIGHT = 120;
-const HEIGHT_KEY = "planner.terminalHeight";
 const MODE_KEY = "planner.terminalMode";
 
 /** "mosaic" = todos los paneles visibles, divididos libremente; "tabs" = uno a la vez. */
@@ -67,45 +65,31 @@ interface Target {
 /**
  * Escritorio de paneles: terminales, sesiones de Claude, notas, diagramas y pizarrones
  * en un mosaico. Cada panel se puede partir a la derecha o hacia abajo (clic derecho),
- * los divisores se arrastran, y hay modo de uno a la vez. Fuera del modo escritorio
- * queda como panel inferior de altura ajustable. Las terminales siguen corriendo
- * aunque el panel esté plegado o se cambie de proyecto.
+ * los divisores se arrastran, y hay modo de uno a la vez. Al pasar a otra vista
+ * (Tareas, Timeline…) el escritorio se oculta, pero las terminales siguen corriendo.
  */
 export default function TerminalDock({ projectPath, projectName, fill }: Props) {
   const {
     terminals,
     layout,
     activeId,
-    maximized,
     openTerminal,
     closeTerminal,
     setActiveId,
     resizeSplit,
-    setMaximized,
   } = useTerminals();
-  const [height, setHeight] = useState(() => {
-    const saved = Number(readStored(HEIGHT_KEY));
-    return saved >= MIN_HEIGHT ? saved : 320;
-  });
   const [mode, setMode] = useState<DockMode>(() => (readStored(MODE_KEY) === "tabs" ? "tabs" : "mosaic"));
-  const [collapsed, setCollapsed] = useState(false);
   const [menu, setMenu] = useState<AddMenu | null>(null);
   const [creating, setCreating] = useState<(Target & { folder: DocFolder }) | null>(null);
   const [picking, setPicking] = useState<Target | null>(null);
 
   const bodyRef = useRef<HTMLDivElement>(null);
-  const heightDrag = useRef<{ startY: number; startHeight: number } | null>(null);
   const dividerDrag = useRef<DividerRect | null>(null);
 
   const mosaic = mode === "mosaic";
-  // En modo escritorio el cuerpo siempre se ve, aunque esté vacío.
-  const showBody = fill || (terminals.length > 0 && !collapsed);
+  // Los paneles solo se ven en el escritorio; fuera de él siguen vivos pero ocultos.
+  const showBody = fill;
   const { panes, dividers } = useMemo(() => computeLayout(layout), [layout]);
-
-  // Al abrir o elegir un panel, el panel inferior se despliega.
-  useEffect(() => {
-    if (activeId) setCollapsed(false);
-  }, [activeId, terminals.length]);
 
   // El menú se cierra con cualquier clic o con Escape.
   useEffect(() => {
@@ -123,27 +107,6 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
   function changeMode(next: DockMode) {
     setMode(next);
     store(MODE_KEY, next);
-    setCollapsed(false);
-  }
-
-  // ---- Altura del panel inferior (borde superior) ----
-
-  function onHeightDown(event: PointerEvent<HTMLDivElement>) {
-    heightDrag.current = { startY: event.clientY, startHeight: height };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function onHeightMove(event: PointerEvent<HTMLDivElement>) {
-    const drag = heightDrag.current;
-    if (!drag) return;
-    const maxHeight = window.innerHeight - 120;
-    setHeight(Math.min(maxHeight, Math.max(MIN_HEIGHT, drag.startHeight + drag.startY - event.clientY)));
-  }
-
-  function onHeightUp() {
-    if (!heightDrag.current) return;
-    heightDrag.current = null;
-    store(HEIGHT_KEY, String(height));
   }
 
   // ---- Divisores del mosaico ----
@@ -258,20 +221,11 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
 
   return (
     <div
-      className={`flex flex-col border-t border-stone-700 bg-stone-900 text-stone-200 ${
-        fill ? "min-h-0 flex-1" : "shrink-0"
+      // Fuera del escritorio se oculta sin desmontarse, para no matar las terminales.
+      className={`flex-col border-t border-stone-700 bg-stone-900 text-stone-200 ${
+        fill ? "flex min-h-0 flex-1" : "hidden"
       }`}
     >
-      {showBody && !fill && (
-        <div
-          title="Arrastra para cambiar la altura"
-          className="h-1 shrink-0 cursor-row-resize bg-stone-700 hover:bg-orange-700"
-          onPointerDown={onHeightDown}
-          onPointerMove={onHeightMove}
-          onPointerUp={onHeightUp}
-        />
-      )}
-
       <div className="flex shrink-0 items-center border-b border-stone-800">
         <span className="px-3 text-[11px] uppercase tracking-widest text-stone-500">Paneles</span>
         <div className="flex min-w-0 flex-1 overflow-x-auto">
@@ -280,16 +234,13 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               key={t.id}
               onContextMenu={(e) => showMenu(e, t)}
               className={`flex shrink-0 items-center border-r border-stone-800 ${
-                t.id === activeId && !collapsed ? "bg-stone-950 text-orange-400" : "text-stone-400"
+                t.id === activeId ? "bg-stone-950 text-orange-400" : "text-stone-400"
               }`}
             >
               <button
                 title={t.projectPath ?? undefined}
                 className="max-w-56 truncate py-1 pr-1 pl-3 text-xs hover:text-stone-100"
-                onClick={() => {
-                  setActiveId(t.id);
-                  setCollapsed(false);
-                }}
+                onClick={() => setActiveId(t.id)}
               >
                 {paneIcon(t)}
                 {t.title}
@@ -326,29 +277,13 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
         >
           ▭
         </button>
-        <button
-          className={barButton}
-          title={maximized ? "Volver a panel inferior" : "Escritorio: paneles a pantalla completa"}
-          onClick={() => {
-            setMaximized(!maximized);
-            setCollapsed(false);
-          }}
-        >
-          {maximized ? "❐" : "□"}
-        </button>
-        {!fill && terminals.length > 0 && (
-          <button className={barButton} title="Plegar o desplegar" onClick={() => setCollapsed((v) => !v)}>
-            {collapsed ? "▲" : "▼"}
-          </button>
-        )}
       </div>
 
       {/* Todos los paneles son hijos directos de este contenedor y se acomodan con
           posiciones absolutas: así dividir, cerrar o cambiar de modo nunca reinicia una terminal. */}
       <div
         ref={bodyRef}
-        className={`relative min-h-0 overflow-hidden bg-stone-950 ${fill ? "flex-1" : ""}`}
-        style={fill ? undefined : { height: showBody ? height : 0 }}
+        className="relative min-h-0 flex-1 overflow-hidden bg-stone-950"
         onContextMenu={(e) => terminals.length === 0 && showMenu(e, null)}
       >
         {terminals.length === 0 && showBody && (

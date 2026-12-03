@@ -100,9 +100,9 @@ function AppShell() {
   const activeProject = activePath ? config.projects.find((p) => p.path === activePath) : undefined;
   const activeGlobal =
     active.kind === "global" ? GLOBAL_VIEWS.find((v) => v.id === active.id) : undefined;
-  // Modo escritorio: los paneles ocupan toda el área y el proyecto se reduce a una barra
-  // compacta. En un proyecto se muestra aunque esté vacío; en una vista global, solo si hay paneles.
-  const compact = maximized && (!!activeProject || terminals.length > 0);
+  // Dos vistas exclusivas dentro de un proyecto: el escritorio de paneles (con el proyecto
+  // reducido a una barra compacta) o una pestaña a pantalla completa. Nunca las dos a la vez.
+  const compact = maximized && !!activeProject;
 
   return (
     <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
@@ -134,6 +134,7 @@ function AppShell() {
               key={activeProject.path}
               project={activeProject}
               compact={compact}
+              paneCount={terminals.length}
               onRestore={() => setMaximized(false)}
               onDesktop={() => setMaximized(true)}
             />

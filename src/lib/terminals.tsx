@@ -24,7 +24,7 @@ export interface OpenTerminalOptions {
   args?: string[];
   /** Sesión de Claude asociada: si ya hay una terminal con ella, se reutiliza. */
   sessionId?: string;
-  /** Abrir con el panel de terminales maximizado. */
+  /** Sin efecto: abrir un panel siempre lleva al escritorio. Se conserva por compatibilidad. */
   maximize?: boolean;
 }
 
@@ -45,7 +45,7 @@ interface TerminalsState {
   /** Acomodo de los paneles en el mosaico. */
   layout: LayoutNode | null;
   activeId: string | null;
-  /** El panel de terminales ocupa toda el área de trabajo. */
+  /** Se está viendo el escritorio de paneles (en vez de una pestaña como Tareas o Timeline). */
   maximized: boolean;
 }
 
@@ -79,7 +79,8 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
           (options.sessionId && t.sessionId === options.sessionId) ||
           (options.reuseKey && t.reuseKey === options.reuseKey),
       );
-      const maximized = prev.maximized || !!options.maximize;
+      // Abrir cualquier panel lleva al escritorio, que es donde se ven.
+      const maximized = true;
       if (existing) return { ...prev, activeId: existing.id, maximized };
       return {
         maximized,
