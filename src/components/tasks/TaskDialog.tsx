@@ -11,11 +11,21 @@ interface Props {
   milestones: Milestone[];
   onSave: (task: Task) => Promise<void>;
   onDelete: (task: Task) => Promise<void>;
+  /** Abre una sesión de Claude Code para la tarea (tal como está guardada). */
+  onWorkWithClaude?: (task: Task) => Promise<void>;
   onClose: () => void;
 }
 
 /** Ventana para crear o editar una tarea. */
-export default function TaskDialog({ task, allTasks, milestones, onSave, onDelete, onClose }: Props) {
+export default function TaskDialog({
+  task,
+  allTasks,
+  milestones,
+  onSave,
+  onDelete,
+  onWorkWithClaude,
+  onClose,
+}: Props) {
   const isNew = task.archivo === "";
   const [draft, setDraft] = useState<Task>(task);
   const [tagsText, setTagsText] = useState(task.etiquetas.join(", "));
@@ -199,7 +209,12 @@ export default function TaskDialog({ task, allTasks, milestones, onSave, onDelet
             />
           </div>
 
-          {!isNew && <p className="text-[11px] text-stone-500">Archivo: .planner/tareas/{task.archivo}</p>}
+          {!isNew && (
+            <p className="text-[11px] text-stone-500">
+              Archivo: .planner/tareas/{task.archivo}
+              {task.conversaciones.length > 0 && ` · ${task.conversaciones.length} sesión(es) de Claude vinculadas`}
+            </p>
+          )}
           {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
         </div>
 
@@ -214,6 +229,17 @@ export default function TaskDialog({ task, allTasks, milestones, onSave, onDelet
                 Borrar
               </button>
             ))}
+          {!isNew && onWorkWithClaude && (
+            <button
+              type="button"
+              disabled={busy}
+              title="Abre una sesión nueva de Claude Code apuntando a esta tarea y la deja vinculada"
+              className={button}
+              onClick={() => run(() => onWorkWithClaude(task))}
+            >
+              ✳ Trabajar con Claude
+            </button>
+          )}
           <div className="flex-1" />
           <button type="button" className={button} onClick={onClose}>
             Cancelar

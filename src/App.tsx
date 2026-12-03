@@ -4,6 +4,8 @@ import Placeholder from "./components/Placeholder";
 import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
 import Sidebar from "./components/Sidebar";
+import TerminalDock from "./components/terminal/TerminalDock";
+import { TerminalsProvider } from "./lib/terminals";
 import { loadConfig, saveConfig, type AppConfig } from "./lib/config";
 import {
   addManualProject,
@@ -91,6 +93,7 @@ export default function App() {
     active.kind === "global" ? GLOBAL_VIEWS.find((v) => v.id === active.id) : undefined;
 
   return (
+    <TerminalsProvider>
     <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
       <Sidebar
         projects={config.projects}
@@ -102,7 +105,7 @@ export default function App() {
         onSetHidden={setHidden}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col">
         {error && (
           <div className="flex items-center gap-3 bg-red-700 px-4 py-1.5 text-xs text-white">
             <span className="flex-1">Error: {error}</span>
@@ -122,7 +125,9 @@ export default function App() {
             <Placeholder title={activeGlobal?.label ?? "Planner"} stage={activeGlobal?.stage ?? 1} />
           )}
         </div>
+        <TerminalDock projectPath={activeProject?.path ?? null} projectName={activeProject?.name ?? null} />
       </main>
     </div>
+    </TerminalsProvider>
   );
 }

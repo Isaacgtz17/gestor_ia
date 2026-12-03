@@ -1,8 +1,11 @@
 mod claude_projects;
 mod config;
+mod conversations;
 mod milestones;
 mod overview;
 mod project;
+mod pty;
+mod sessions;
 mod tasks;
 mod watcher;
 
@@ -10,6 +13,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(watcher::WatcherState::default())
+        .manage(pty::PtyState::default())
         .invoke_handler(tauri::generate_handler![
             config::load_config,
             config::save_config,
@@ -22,6 +26,13 @@ pub fn run() {
             milestones::list_milestones,
             milestones::save_milestones,
             overview::projects_snapshot,
+            sessions::list_sessions,
+            conversations::list_conversations,
+            conversations::save_conversation,
+            pty::pty_spawn,
+            pty::pty_write,
+            pty::pty_resize,
+            pty::pty_kill,
             watcher::watch_project
         ])
         .run(tauri::generate_context!())

@@ -1,0 +1,293 @@
+//! Terminales integradas: cada una es un proceso `claude` corriendo en un PTY
+//! (ConPTY en Windows). La salida viaja al frontend con el evento `pty-output`
+//! y el fin del proceso con `pty-exit`.
+
+use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, State};
+
+struct PtySession {
+    master: Box<dyn MasterPty + Send>,
+    writer: Box<dyn Write + Send>,
+    killer: Box<dyn ChildKiller + Send + Sync>,
+}
+
+/// Terminales abiertas, por id.
+#[derive(Default)]
+pub struct PtyState(Arc<Mutex<HashMap<String, PtySession>>>);
+
+#[derive(Clone, Serialize)]
+struct PtyOutput {
+    id: String,
+    data: String,
+}
+
+fn pty_size(cols: u16, rows: u16) -> PtySize {
+    PtySize {
+        rows: rows.max(2),
+        cols: cols.max(2),
+        pixel_width: 0,
+        pixel_height: 0,
+    }
+}
+
+/// Busca un ejecutable en las carpetas del PATH.
+fn find_in_path(file_name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(file_name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Quita los caracteres que `cmd.exe` interpreta de forma especial.
+fn sanitize_for_cmd(arg: &str) -> String {
+    arg.chars()
+        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
+        .filter(|c| !matches!(c, '"' | '%' | '^' | '&' | '|' | '<' | '>'))
+        .collect()
+}
+
+/// Comando para lanzar Claude Code: `claude.exe` si está en el PATH; si no, a través
+/// de `cmd /c claude ...` (así funciona la instalación con npm, que es `claude.cmd`).
+fn claude_command(args: &[String]) -> CommandBuilder {
+    if let Some(exe) = find_in_path("claude.exe") {
+        let mut cmd = CommandBuilder::new(exe);
+        cmd.args(args);
+        return cmd;
+    }
+    let mut cmd = CommandBuilder::new("cmd.exe");
+    cmd.arg("/c");
+    cmd.arg("claude");
+    cmd.args(args.iter().map(|a| sanitize_for_cmd(a)));
+    cmd
+}
+
+/// Separa del búfer el texto UTF-8 completo. Si un carácter quedó cortado entre
+/// dos lecturas, sus bytes se dejan en el búfer para la siguiente.
+fn take_valid_utf8(pending: &mut Vec<u8>) -> String {
+    let mut out = String::new();
+    loop {
+        match std::str::from_utf8(pending) {
+            Ok(text) => {
+                out.push_str(text);
+                pending.clear();
+                return out;
+            }
+            Err(error) => {
+                let valid = error.valid_up_to();
+                out.push_str(&String::from_utf8_lossy(&pending[..valid]));
+                match error.error_len() {
+                    // Carácter incompleto al final: esperar más bytes.
+                    None => {
+                        pending.drain(..valid);
+                        return out;
+                    }
+                    // Bytes inválidos: se reemplazan y se sigue.
+                    Some(len) => {
+                        out.push('\u{fffd}');
+                        pending.drain(..valid + len);
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct OpenPty {
+    master: Box<dyn MasterPty + Send>,
+    child: Box<dyn Child + Send + Sync>,
+    reader: Box<dyn Read + Send>,
+    writer: Box<dyn Write + Send>,
+}
+
+fn open_pty(mut cmd: CommandBuilder, cwd: &Path, cols: u16, rows: u16) -> Result<OpenPty, String> {
+    let pair = native_pty_system()
+        .openpty(pty_size(cols, rows))
+        .map_err(|e| format!("No se pudo abrir el PTY: {e}"))?;
+    cmd.cwd(cwd);
+    // Si la app se lanzó desde una sesión de Claude Code, que la nueva no lo herede.
+    cmd.env_remove("CLAUDECODE");
+    cmd.env_remove("CLAUDE_CODE_ENTRYPOINT");
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("No se pudo iniciar el proceso: {e}"))?;
+    drop(pair.slave);
+    let reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|e| format!("No se pudo leer del PTY: {e}"))?;
+    let writer = pair
+        .master
+        .take_writer()
+        .map_err(|e| format!("No se pudo escribir al PTY: {e}"))?;
+    Ok(OpenPty {
+        master: pair.master,
+        child,
+        reader,
+        writer,
+    })
+}
+
+/// Shell para las terminales normales: PowerShell 7 si está instalado; si no, Windows PowerShell.
+fn shell_command() -> CommandBuilder {
+    let shell = find_in_path("pwsh.exe").unwrap_or_else(|| PathBuf::from("powershell.exe"));
+    let mut cmd = CommandBuilder::new(shell);
+    cmd.arg("-NoLogo");
+    cmd
+}
+
+/// Abre una terminal. `kind` = "claude" lanza `claude <args>`; "shell" abre PowerShell
+/// (para correr comandos, ssh, git, etc.). `cwd` es la carpeta del proyecto, o la
+/// carpeta del usuario si no se indica.
+#[tauri::command]
+pub fn pty_spawn(
+    app: AppHandle,
+    state: State<PtyState>,
+    id: String,
+    kind: String,
+    cwd: Option<String>,
+    args: Vec<String>,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    let cwd = match cwd {
+        Some(cwd) => PathBuf::from(cwd),
+        None => PathBuf::from(
+            std::env::var_os("USERPROFILE").ok_or("No se encontró la carpeta del usuario")?,
+        ),
+    };
+    let cwd_path = cwd.as_path();
+    if !cwd_path.is_dir() {
+        return Err(format!("La carpeta no existe: {}", cwd.display()));
+    }
+    let command = match kind.as_str() {
+        "claude" => claude_command(&args),
+        "shell" => shell_command(),
+        other => return Err(format!("Tipo de terminal desconocido: {other}")),
+    };
+    let OpenPty {
+        master,
+        mut child,
+        mut reader,
+        writer,
+    } = open_pty(command, cwd_path, cols, rows)?;
+
+    let killer = child.clone_killer();
+    state.0.lock().map_err(|e| e.to_string())?.insert(
+        id.clone(),
+        PtySession {
+            master,
+            writer,
+            killer,
+        },
+    );
+
+    // Hilo lector: reenvía la salida del proceso al frontend.
+    let output_app = app.clone();
+    let output_id = id.clone();
+    thread::spawn(move || {
+        let mut buffer = [0u8; 8192];
+        let mut pending: Vec<u8> = Vec::new();
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    pending.extend_from_slice(&buffer[..n]);
+                    let data = take_valid_utf8(&mut pending);
+                    if !data.is_empty() {
+                        let payload = PtyOutput {
+                            id: output_id.clone(),
+                            data,
+                        };
+                        let _ = output_app.emit("pty-output", payload);
+                    }
+                }
+            }
+        }
+    });
+
+    // Hilo de espera: avisa cuando el proceso termina y libera el PTY.
+    let sessions = state.0.clone();
+    thread::spawn(move || {
+        let _ = child.wait();
+        // Pequeña espera para que el lector alcance a enviar la última salida.
+        thread::sleep(Duration::from_millis(200));
+        // La sesión se saca del mapa con el candado y se suelta ya sin él:
+        // cerrar un ConPTY puede tardar y no debe bloquear a las demás terminales.
+        let finished = sessions.lock().ok().and_then(|mut map| map.remove(&id));
+        let _ = app.emit("pty-exit", id);
+        drop(finished);
+    });
+
+    Ok(())
+}
+
+/// Envía al proceso lo que el usuario escribe.
+#[tauri::command]
+pub fn pty_write(state: State<PtyState>, id: String, data: String) -> Result<(), String> {
+    let mut map = state.0.lock().map_err(|e| e.to_string())?;
+    // Si la terminal ya terminó, escribir no es un error.
+    let Some(session) = map.get_mut(&id) else {
+        return Ok(());
+    };
+    session
+        .writer
+        .write_all(data.as_bytes())
+        .and_then(|_| session.writer.flush())
+        .map_err(|e| format!("No se pudo escribir a la terminal: {e}"))
+}
+
+#[tauri::command]
+pub fn pty_resize(state: State<PtyState>, id: String, cols: u16, rows: u16) -> Result<(), String> {
+    let map = state.0.lock().map_err(|e| e.to_string())?;
+    let Some(session) = map.get(&id) else {
+        return Ok(());
+    };
+    session
+        .master
+        .resize(pty_size(cols, rows))
+        .map_err(|e| format!("No se pudo redimensionar la terminal: {e}"))
+}
+
+/// Termina el proceso de una terminal (al cerrar su pestaña).
+#[tauri::command]
+pub fn pty_kill(state: State<PtyState>, id: String) -> Result<(), String> {
+    let session = state.0.lock().map_err(|e| e.to_string())?.remove(&id);
+    if let Some(mut session) = session {
+        // En un hilo aparte: matar el proceso y cerrar el ConPTY puede tardar,
+        // y no debe congelar la interfaz.
+        thread::spawn(move || {
+            let _ = session.killer.kill();
+            drop(session);
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_split_utf8_for_next_read() {
+        let bytes = "añ".as_bytes(); // 'ñ' ocupa 2 bytes
+        let mut pending = bytes[..2].to_vec();
+        assert_eq!(take_valid_utf8(&mut pending), "a");
+        pending.push(bytes[2]);
+        assert_eq!(take_valid_utf8(&mut pending), "ñ");
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn strips_cmd_special_characters() {
+        assert_eq!(sanitize_for_cmd("lee \"a\" & borra\n%TODO%"), "lee a  borra TODO");
+    }
+
+}

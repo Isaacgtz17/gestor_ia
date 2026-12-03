@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { startTaskSession } from "../../lib/claude";
+import { useTerminals } from "../../lib/terminals";
 import { saveMilestones, type Milestone } from "../../lib/milestones";
 import { initPlanner, watchProject } from "../../lib/projects";
 import {
@@ -19,6 +21,7 @@ import TaskDialog from "./TaskDialog";
 export default function TasksTab({ projectPath }: { projectPath: string }) {
   const { initialized, tasks, fileErrors, milestones, error, setError, reload, patchTask } =
     useProjectData(projectPath);
+  const { openTerminal } = useTerminals();
   const [editing, setEditing] = useState<Task | null>(null);
   const [editingMilestones, setEditingMilestones] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -167,6 +170,7 @@ export default function TasksTab({ projectPath }: { projectPath: string }) {
           milestones={milestones}
           onSave={handleSave}
           onDelete={handleDelete}
+          onWorkWithClaude={(task) => startTaskSession(projectPath, task, openTerminal)}
           onClose={() => setEditing(null)}
         />
       )}

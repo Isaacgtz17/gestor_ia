@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ProjectEntry } from "../lib/config";
 import { PROJECT_TABS, type ProjectTabId } from "../lib/views";
+import ClaudeTab from "./claude/ClaudeTab";
 import Placeholder from "./Placeholder";
 import TasksTab from "./tasks/TasksTab";
 import TimelineTab from "./timeline/TimelineTab";
@@ -38,6 +39,8 @@ export default function ProjectTabs({ project }: { project: ProjectEntry }) {
           <TasksTab projectPath={project.path} />
         ) : activeTab === "timeline" ? (
           <TimelineTab projectPath={project.path} />
+        ) : activeTab === "claude" ? (
+          <ClaudeTab projectPath={project.path} projectName={project.name} />
         ) : (
           <Placeholder title={current.label} stage={current.stage} />
         )}
