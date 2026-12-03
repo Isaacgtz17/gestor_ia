@@ -31,6 +31,8 @@ export interface ActivityBlock {
   sessionId: string;
   inicio: string;
   fin: string;
+  /** Lo que se le pidió a Claude durante ese rato (primeros mensajes, acortados). */
+  prompts: string[];
 }
 
 export interface ProjectTime {

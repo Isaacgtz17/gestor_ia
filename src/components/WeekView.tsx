@@ -99,6 +99,22 @@ export default function WeekView({ projects, onOpenProject }: Props) {
       (sum, t) => sum + unionMinutes(t.activity.filter((block) => block.inicio.slice(0, 10) === day)),
       0,
     );
+  /** Sesiones de Claude trabajadas un día: tiempo y lo que se pidió, de mayor a menor tiempo. */
+  const workedOn = (day: string) =>
+    times
+      .flatMap((t) => {
+        const bySession = new Map<string, typeof t.activity>();
+        for (const block of t.activity.filter((b) => b.inicio.slice(0, 10) === day)) {
+          bySession.set(block.sessionId, [...(bySession.get(block.sessionId) ?? []), block]);
+        }
+        return [...bySession.entries()].map(([sessionId, blocks]) => ({
+          path: t.path,
+          sessionId,
+          minutes: unionMinutes(blocks),
+          prompts: blocks.flatMap((b) => b.prompts),
+        }));
+      })
+      .sort((a, b) => b.minutes - a.minutes);
   const weekMinutes = days.reduce((sum, day) => sum + minutesOn(day), 0);
   const weekAutoMinutes = days.reduce((sum, day) => sum + autoMinutesOn(day), 0);
 
@@ -191,6 +207,22 @@ export default function WeekView({ projects, onOpenProject }: Props) {
               </header>
               <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-stone-100 p-1.5 dark:bg-stone-900/40">
                 {dayTasks.map(({ task, path }) => taskRow(task, path))}
+                {/* Lo trabajado ese día con Claude Code, por sesión. */}
+                {workedOn(day).map((work) => (
+                  <button
+                    key={work.path + work.sessionId}
+                    title={`${nameOf(work.path)} — ${formatMinutes(work.minutes)}\n${work.prompts.join("\n")}`}
+                    onClick={() => onOpenProject(work.path)}
+                    className="block w-full border-l-4 border-l-transparent px-2 py-1 text-left hover:bg-orange-100 dark:hover:bg-stone-800"
+                  >
+                    <span className="block truncate text-[11px] text-stone-700 dark:text-stone-300">
+                      ✳ {work.prompts[0] ?? "(sesión de Claude)"}
+                    </span>
+                    <span className="block truncate text-[11px] text-stone-500">
+                      {formatMinutes(work.minutes)} · {nameOf(work.path)}
+                    </span>
+                  </button>
+                ))}
               </div>
             </section>
           );

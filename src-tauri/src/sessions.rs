@@ -20,6 +20,11 @@ const TITLE_MAX_CHARS: usize = 100;
 
 /// Pausa máxima (minutos) entre dos mensajes para considerarlos parte del mismo rato de trabajo.
 const ACTIVITY_GAP_MINUTES: i64 = 10;
+/// Silencio máximo (horas) que se acepta como "Claude seguía trabajando". Más que eso
+/// suele ser la PC suspendida, no trabajo.
+const ACTIVITY_MAX_SILENCE_HOURS: i64 = 3;
+/// Cuántos mensajes del usuario se guardan por rato, como resumen de lo que se pidió.
+const ACTIVITY_MAX_PROMPTS: usize = 8;
 /// Minutos que se suman al final de cada rato (leer la última respuesta también es trabajo).
 const ACTIVITY_PAD_MINUTES: i64 = 1;
 const LOCAL_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
@@ -32,6 +37,8 @@ pub struct ActivityBlock {
     /// Fecha y hora local: AAAA-MM-DDTHH:MM:SS
     pub inicio: String,
     pub fin: String,
+    /// Lo que el usuario pidió durante ese rato (primeros mensajes, acortados).
+    pub prompts: Vec<String>,
 }
 
 /// Sesión leída: sus datos generales y sus ratos de actividad.
@@ -41,25 +48,48 @@ struct ParsedSession {
     blocks: Vec<ActivityBlock>,
 }
 
-/// Agrupa las horas de los mensajes en ratos de trabajo: un hueco mayor a
-/// ACTIVITY_GAP_MINUTES cierra el rato actual y empieza otro.
-fn activity_blocks(session_id: &str, mut times: Vec<chrono::NaiveDateTime>) -> Vec<ActivityBlock> {
-    times.sort();
-    let gap = chrono::Duration::minutes(ACTIVITY_GAP_MINUTES);
+/// Una línea de la sesión con hora. `prompt` trae el texto si es un mensaje escrito por el usuario.
+struct Stamp {
+    time: chrono::NaiveDateTime,
+    prompt: Option<String>,
+}
+
+/// Agrupa las líneas de la sesión en ratos de trabajo.
+///
+/// Un hueco largo solo corta el rato si lo que sigue es un mensaje del usuario: eso
+/// significa que se fue y volvió. Si lo que sigue es de Claude (por ejemplo, el resultado
+/// de un comando que tardó 30 minutos), Claude estuvo trabajando y el rato continúa.
+fn activity_blocks(session_id: &str, mut stamps: Vec<Stamp>) -> Vec<ActivityBlock> {
+    stamps.sort_by_key(|s| s.time);
+    let pause = chrono::Duration::minutes(ACTIVITY_GAP_MINUTES);
+    let max_silence = chrono::Duration::hours(ACTIVITY_MAX_SILENCE_HOURS);
     let pad = chrono::Duration::minutes(ACTIVITY_PAD_MINUTES);
-    let mut ranges: Vec<(chrono::NaiveDateTime, chrono::NaiveDateTime)> = Vec::new();
-    for time in times {
-        match ranges.last_mut() {
-            Some((_, end)) if time - *end <= gap => *end = time,
-            _ => ranges.push((time, time)),
+
+    let mut ranges: Vec<(chrono::NaiveDateTime, chrono::NaiveDateTime, Vec<String>)> = Vec::new();
+    for stamp in stamps {
+        let continues = ranges.last().is_some_and(|(_, end, _)| {
+            let gap = stamp.time - *end;
+            gap <= pause || (stamp.prompt.is_none() && gap <= max_silence)
+        });
+        if !continues {
+            ranges.push((stamp.time, stamp.time, Vec::new()));
+        }
+        if let Some((_, end, prompts)) = ranges.last_mut() {
+            *end = stamp.time;
+            if let Some(prompt) = stamp.prompt {
+                if prompts.len() < ACTIVITY_MAX_PROMPTS {
+                    prompts.push(prompt);
+                }
+            }
         }
     }
     ranges
         .into_iter()
-        .map(|(start, end)| ActivityBlock {
+        .map(|(start, end, prompts)| ActivityBlock {
             session_id: session_id.to_string(),
             inicio: start.format(LOCAL_FORMAT).to_string(),
             fin: (end + pad).format(LOCAL_FORMAT).to_string(),
+            prompts,
         })
         .collect()
 }
@@ -141,7 +171,7 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
     let mut last_activity: Option<String> = None;
     let mut git_branch: Option<String> = None;
     let mut message_count = 0u32;
-    let mut times: Vec<chrono::NaiveDateTime> = Vec::new();
+    let mut times: Vec<Stamp> = Vec::new();
 
     for line in BufReader::new(file).split(b'\n') {
         // Un error de lectura corta el archivo aquí, pero se conserva lo ya leído.
@@ -151,10 +181,16 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
             continue;
         };
 
+        // Posición de esta línea en `times`, por si resulta ser un mensaje del usuario.
+        let mut stamp_index: Option<usize> = None;
         if let Some(ts) = text_of(&entry.timestamp) {
             // Las horas vienen en UTC; se pasan a hora local para agruparlas por día.
             if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(ts) {
-                times.push(parsed.with_timezone(&chrono::Local).naive_local());
+                stamp_index = Some(times.len());
+                times.push(Stamp {
+                    time: parsed.with_timezone(&chrono::Local).naive_local(),
+                    prompt: None,
+                });
             }
             if last_activity.as_deref().is_none_or(|prev| ts > prev) {
                 last_activity = Some(ts.to_string());
@@ -185,8 +221,15 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
                 };
                 message_count += 1;
                 // Los mensajes que empiezan con "<" son comandos o avisos internos, no texto del usuario.
-                if first_message.is_none() && !text.trim_start().starts_with('<') {
-                    first_message = Some(shorten(&text));
+                if text.trim_start().starts_with('<') {
+                    continue;
+                }
+                let short = shorten(&text);
+                if let Some(index) = stamp_index {
+                    times[index].prompt = Some(short.clone());
+                }
+                if first_message.is_none() {
+                    first_message = Some(short);
                 }
             }
             _ => {}
@@ -356,25 +399,67 @@ mod tests {
         let empty = write_session("ccc.jsonl", &[r#"{"type":"mode","mode":"x"}"#]);
         assert!(parse_session(&empty).is_none());
     }
+
+    /// Línea de Claude (sin texto del usuario) a cierta hora.
+    fn claude_at(text: &str) -> Stamp {
+        Stamp {
+            time: chrono::NaiveDateTime::parse_from_str(text, LOCAL_FORMAT).unwrap(),
+            prompt: None,
+        }
+    }
+
+    /// Mensaje escrito por el usuario a cierta hora.
+    fn user_at(text: &str, prompt: &str) -> Stamp {
+        Stamp {
+            prompt: Some(prompt.to_string()),
+            ..claude_at(text)
+        }
+    }
+
     #[test]
-    fn groups_messages_into_work_blocks() {
-        let at = |text: &str| chrono::NaiveDateTime::parse_from_str(text, LOCAL_FORMAT).unwrap();
-        // Tres mensajes seguidos, una pausa de 40 minutos y dos mensajes más (desordenados a propósito).
+    fn user_pause_splits_blocks() {
+        // Trabajo de 9:00 a 9:15, el usuario se va 45 minutos y vuelve a escribir a las 10:00
+        // (las líneas van desordenadas a propósito).
         let blocks = activity_blocks(
             "s1",
             vec![
-                at("2026-12-03T10:05:00"),
-                at("2026-12-03T09:00:00"),
-                at("2026-12-03T09:08:00"),
-                at("2026-12-03T09:15:00"),
-                at("2026-12-03T10:00:00"),
+                claude_at("2026-12-03T10:05:00"),
+                user_at("2026-12-03T09:00:00", "arregla el login"),
+                claude_at("2026-12-03T09:08:00"),
+                claude_at("2026-12-03T09:15:00"),
+                user_at("2026-12-03T10:00:00", "ahora el registro"),
             ],
         );
         assert_eq!(blocks.len(), 2);
         assert_eq!(blocks[0].inicio, "2026-12-03T09:00:00");
-        assert_eq!(blocks[0].fin, "2026-12-03T09:16:00"); // último mensaje + 1 minuto
+        assert_eq!(blocks[0].fin, "2026-12-03T09:16:00"); // última línea + 1 minuto
+        assert_eq!(blocks[0].prompts, vec!["arregla el login"]);
         assert_eq!(blocks[1].inicio, "2026-12-03T10:00:00");
-        assert_eq!(blocks[1].fin, "2026-12-03T10:06:00");
+        assert_eq!(blocks[1].prompts, vec!["ahora el registro"]);
         assert!(activity_blocks("s1", Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn long_running_work_by_claude_stays_in_one_block() {
+        // Claude lanza un comando a las 9:02 y el resultado llega 40 minutos después:
+        // no hubo pausa del usuario, así que todo es un solo rato.
+        let blocks = activity_blocks(
+            "s1",
+            vec![
+                user_at("2026-12-03T09:00:00", "corre todas las pruebas"),
+                claude_at("2026-12-03T09:02:00"),
+                claude_at("2026-12-03T09:42:00"),
+                claude_at("2026-12-03T09:45:00"),
+            ],
+        );
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].fin, "2026-12-03T09:46:00");
+
+        // Un silencio de 8 horas (PC suspendida) sí corta, aunque lo siguiente sea de Claude.
+        let overnight = activity_blocks(
+            "s1",
+            vec![claude_at("2026-12-03T01:00:00"), claude_at("2026-12-03T09:00:00")],
+        );
+        assert_eq!(overnight.len(), 2);
     }
 }

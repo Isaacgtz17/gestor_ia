@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { listConversations, listSessions, type ConversationMeta, type SessionInfo } from "../../lib/claude";
-import { compareTasks, todayIso } from "../../lib/tasks";
+import { compareTasks, toIsoDate, todayIso } from "../../lib/tasks";
 import {
   addTime,
   currentMonth,
@@ -58,12 +58,15 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
   const reload = useCallback(async () => {
     try {
       const found = await listTimeMonths(projectPath);
-      // El mes actual siempre se ofrece, aunque todavía no tenga registros.
-      setMonths([...new Set([currentMonth(), ...found])].sort().reverse());
       setRecords(await listTime(projectPath, month));
+      const sessionList = await listSessions(projectPath);
+      const sessionMonths = sessionList
+        .map((s) => (s.lastActivity ? toIsoDate(new Date(s.lastActivity)).slice(0, 7) : null))
+        .filter((m): m is string => !!m && /^\d{4}-\d{2}$/.test(m));
+      setMonths([...new Set([currentMonth(), ...found, ...sessionMonths])].sort().reverse());
       // Tiempo automático del mes, con los datos para saber a qué tarea pertenece cada sesión.
       setActivity(await sessionActivity(projectPath, `${month}-01`, `${month}-31`));
-      setSessions(await listSessions(projectPath));
+      setSessions(sessionList);
       setMetas(await listConversations(projectPath).catch(() => []));
       setError(null);
     } catch (e) {
@@ -111,6 +114,24 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
       .map((group) => ({ label: group.label, minutes: unionMinutes(group.blocks) }))
       .sort((a, b) => b.minutes - a.minutes);
   }, [activity, metas, sessions, tasks]);
+
+  /** Nombre para mostrar de un rato: la tarea vinculada a su sesión o, si no hay, la sesión. */
+  const blockLabel = (block: ActivityBlock) => {
+    const meta = metas.find((m) => m.sessionId === block.sessionId);
+    const taskId = meta?.tareas[0];
+    if (taskId) return `${taskId} ${tasks.find((t) => t.id === taskId)?.titulo ?? ""}`;
+    return meta?.nombre || sessions.find((s) => s.sessionId === block.sessionId)?.title || "(sesión sin título)";
+  };
+
+  // Diario: qué se trabajó cada día, del más reciente al más antiguo.
+  const activityDays = useMemo(() => {
+    const days = new Map<string, ActivityBlock[]>();
+    for (const block of activity) {
+      const day = block.inicio.slice(0, 10);
+      days.set(day, [...(days.get(day) ?? []), block]);
+    }
+    return [...days.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [activity]);
 
   function startEditing(record: TimeRecord | null) {
     setConfirmDelete(false);
@@ -229,6 +250,34 @@ export default function TimeTab({ projectPath }: { projectPath: string }) {
           </div>
         ))}
       </section>
+
+      {activityDays.length > 0 && (
+        <section className="border border-stone-300 p-3 dark:border-stone-700">
+          <h2 className={label}>Diario — qué trabajé cada día (automático)</h2>
+          {activityDays.map(([day, blocks]) => (
+            <div key={day} className="mb-3 last:mb-0">
+              <p className="text-xs font-bold">
+                {day} · {formatMinutes(unionMinutes(blocks))}
+              </p>
+              {blocks.map((block) => (
+                <div key={block.sessionId + block.inicio} className="mt-1 border-l-2 border-orange-700 pl-2">
+                  <p className="text-xs">
+                    <span className="text-stone-500">
+                      {block.inicio.slice(11, 16)}–{block.fin.slice(11, 16)} · {formatMinutes(entryMinutes({ ...block, tarea: "", nota: "" }))}
+                    </span>{" "}
+                    {blockLabel(block)}
+                  </p>
+                  {block.prompts.map((prompt, index) => (
+                    <p key={index} className="truncate text-[11px] text-stone-500 select-text" title={prompt}>
+                      › {prompt}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
 
       {byTask.length > 0 && (
         <section className="border border-stone-300 p-3 dark:border-stone-700">
