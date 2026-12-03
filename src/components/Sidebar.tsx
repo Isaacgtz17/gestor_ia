@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ProjectEntry, Theme } from "../lib/config";
+import { useTerminals } from "../lib/terminals";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
 
 interface Props {
@@ -27,6 +28,9 @@ export default function Sidebar({
   onSetHidden,
 }: Props) {
   const [showHidden, setShowHidden] = useState(false);
+  const { terminals } = useTerminals();
+  /** Cuántas terminales hay abiertas en la carpeta de un proyecto. */
+  const openCount = (path: string) => terminals.filter((t) => t.projectPath === path).length;
   const hiddenCount = projects.filter((p) => p.hidden).length;
   const listed = projects
     .filter((p) => showHidden || !p.hidden)
@@ -68,6 +72,14 @@ export default function Sidebar({
                   onClick={() => onSelect({ kind: "project", path: project.path })}
                 >
                   {project.name}
+                  {openCount(project.path) > 0 && (
+                    <span
+                      title="Terminales abiertas en este proyecto"
+                      className={`ml-2 text-[11px] ${isActive ? "text-white" : "text-orange-700 dark:text-orange-500"}`}
+                    >
+                      ●{openCount(project.path)}
+                    </span>
+                  )}
                 </button>
                 <button
                   title={project.hidden ? "Mostrar proyecto" : "Ocultar proyecto"}

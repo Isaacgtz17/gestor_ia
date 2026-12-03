@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { insertLeaf, removeLeaf, setRatio, type LayoutNode, type SplitDirection } from "./layout";
 
 /** "claude" = sesión de Claude Code; "shell" = PowerShell normal (comandos, ssh, git…). */
 export type TerminalKind = "claude" | "shell";
@@ -19,12 +20,26 @@ export interface TerminalTab extends OpenTerminalOptions {
   id: string;
 }
 
-interface TerminalsContextValue {
+/** Dónde colocar una terminal nueva dentro del mosaico. */
+export interface Placement {
+  /** Panel que se parte en dos. Por defecto, el activo. */
+  besideId?: string | null;
+  /** "row" = a la derecha; "column" = abajo. Por defecto, a la derecha. */
+  direction?: SplitDirection;
+}
+
+interface TerminalsState {
   terminals: TerminalTab[];
+  /** Acomodo de los paneles en el mosaico. */
+  layout: LayoutNode | null;
   activeId: string | null;
-  openTerminal: (options: OpenTerminalOptions) => void;
+}
+
+interface TerminalsContextValue extends TerminalsState {
+  openTerminal: (options: OpenTerminalOptions, placement?: Placement) => void;
   closeTerminal: (id: string) => void;
   setActiveId: (id: string) => void;
+  resizeSplit: (splitId: string, ratio: number) => void;
 }
 
 const TerminalsContext = createContext<TerminalsContextValue | null>(null);
@@ -33,37 +48,50 @@ let nextTerminalNumber = 1;
 
 /** Estado global de las terminales: viven en la app, no en una pestaña, para no perderse al navegar. */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
-  const [terminals, setTerminals] = useState<TerminalTab[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [state, setState] = useState<TerminalsState>({ terminals: [], layout: null, activeId: null });
 
-  const openTerminal = useCallback(
-    (options: OpenTerminalOptions) => {
+  const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
+    const id = `term-${nextTerminalNumber++}`;
+    setState((prev) => {
       const existing = options.sessionId
-        ? terminals.find((t) => t.sessionId === options.sessionId)
+        ? prev.terminals.find((t) => t.sessionId === options.sessionId)
         : undefined;
-      if (existing) {
-        setActiveId(existing.id);
-        return;
-      }
-      const tab: TerminalTab = { ...options, id: `term-${nextTerminalNumber++}` };
-      setTerminals((list) => [...list, tab]);
-      setActiveId(tab.id);
-    },
-    [terminals],
-  );
+      if (existing) return { ...prev, activeId: existing.id };
+      return {
+        terminals: [...prev.terminals, { ...options, id }],
+        layout: insertLeaf(
+          prev.layout,
+          placement?.besideId ?? prev.activeId,
+          id,
+          placement?.direction ?? "row",
+        ),
+        activeId: id,
+      };
+    });
+  }, []);
 
-  const closeTerminal = useCallback(
-    (id: string) => {
-      const remaining = terminals.filter((t) => t.id !== id);
-      setTerminals(remaining);
-      if (activeId === id) setActiveId(remaining[remaining.length - 1]?.id ?? null);
-    },
-    [terminals, activeId],
-  );
+  const closeTerminal = useCallback((id: string) => {
+    setState((prev) => {
+      const terminals = prev.terminals.filter((t) => t.id !== id);
+      return {
+        terminals,
+        layout: removeLeaf(prev.layout, id),
+        activeId: prev.activeId === id ? (terminals[terminals.length - 1]?.id ?? null) : prev.activeId,
+      };
+    });
+  }, []);
+
+  const setActiveId = useCallback((id: string) => {
+    setState((prev) => (prev.activeId === id ? prev : { ...prev, activeId: id }));
+  }, []);
+
+  const resizeSplit = useCallback((splitId: string, ratio: number) => {
+    setState((prev) => ({ ...prev, layout: setRatio(prev.layout, splitId, ratio) }));
+  }, []);
 
   const value = useMemo(
-    () => ({ terminals, activeId, openTerminal, closeTerminal, setActiveId }),
-    [terminals, activeId, openTerminal, closeTerminal],
+    () => ({ ...state, openTerminal, closeTerminal, setActiveId, resizeSplit }),
+    [state, openTerminal, closeTerminal, setActiveId, resizeSplit],
   );
   return <TerminalsContext.Provider value={value}>{children}</TerminalsContext.Provider>;
 }

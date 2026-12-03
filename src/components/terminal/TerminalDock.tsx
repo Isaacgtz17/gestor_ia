@@ -1,21 +1,14 @@
-import { Fragment, useEffect, useRef, useState, type PointerEvent } from "react";
-import { useTerminals } from "../../lib/terminals";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
+import { useTerminals, type TerminalKind, type TerminalTab } from "../../lib/terminals";
 import TerminalView from "./TerminalView";
 
 const MIN_HEIGHT = 120;
-/** Peso mínimo de un panel al arrastrar un divisor (el peso normal es 1). */
-const MIN_WEIGHT = 0.15;
 const HEIGHT_KEY = "planner.terminalHeight";
 const MODE_KEY = "planner.terminalMode";
 
-/** "tabs" = una terminal a la vez; "row" = todas lado a lado; "column" = todas apiladas. */
-type DockMode = "tabs" | "row" | "column";
-
-const MODES: { id: DockMode; label: string; title: string }[] = [
-  { id: "tabs", label: "▭", title: "Una a la vez (pestañas)" },
-  { id: "row", label: "▥", title: "Dividir lado a lado" },
-  { id: "column", label: "▤", title: "Dividir apiladas" },
-];
+/** "mosaic" = todas visibles, divididas libremente; "tabs" = una a la vez. */
+type DockMode = "mosaic" | "tabs";
 
 function readStored(key: string): string | null {
   try {
@@ -33,47 +26,50 @@ function store(key: string, value: string) {
   }
 }
 
+function folderName(path: string | null): string | null {
+  return path?.split(/[\\/]/).filter(Boolean).pop() ?? null;
+}
+
+const percent = (fraction: number) => `${fraction * 100}%`;
+
 interface Props {
   /** Carpeta del proyecto que se está viendo (para las terminales nuevas). */
   projectPath: string | null;
   projectName: string | null;
 }
 
+interface ContextMenu {
+  x: number;
+  y: number;
+  /** Terminal sobre la que se hizo clic derecho. */
+  terminal: TerminalTab;
+}
+
 /**
- * Panel inferior de terminales. Se puede ver una a la vez (pestañas) o todas juntas
- * en mosaico (lado a lado o apiladas) con divisores arrastrables; cambiar la altura
- * arrastrando el borde superior, maximizar y plegar. Las terminales siguen corriendo
+ * Panel inferior de terminales. En mosaico cada terminal se puede partir a la derecha
+ * o hacia abajo (clic derecho) y los divisores se arrastran; también hay modo de una
+ * a la vez, altura ajustable, maximizar y plegar. Las terminales siguen corriendo
  * aunque el panel esté plegado o se cambie de proyecto.
  */
 export default function TerminalDock({ projectPath, projectName }: Props) {
-  const { terminals, activeId, openTerminal, closeTerminal, setActiveId } = useTerminals();
+  const { terminals, layout, activeId, openTerminal, closeTerminal, setActiveId, resizeSplit } =
+    useTerminals();
   const [height, setHeight] = useState(() => {
     const saved = Number(readStored(HEIGHT_KEY));
     return saved >= MIN_HEIGHT ? saved : 320;
   });
-  const [mode, setMode] = useState<DockMode>(() => {
-    const saved = readStored(MODE_KEY);
-    return saved === "row" || saved === "column" ? saved : "tabs";
-  });
+  const [mode, setMode] = useState<DockMode>(() => (readStored(MODE_KEY) === "tabs" ? "tabs" : "mosaic"));
   const [collapsed, setCollapsed] = useState(false);
   const [maximized, setMaximized] = useState(false);
-  /** Tamaño relativo de cada panel en modo mosaico (por id de terminal). */
-  const [weights, setWeights] = useState<Record<string, number>>({});
+  const [menu, setMenu] = useState<ContextMenu | null>(null);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const heightDrag = useRef<{ startY: number; startHeight: number } | null>(null);
-  const dividerDrag = useRef<{
-    start: number;
-    perPixel: number;
-    firstId: string;
-    secondId: string;
-    firstWeight: number;
-    secondWeight: number;
-  } | null>(null);
+  const dividerDrag = useRef<DividerRect | null>(null);
 
-  const split = mode !== "tabs";
+  const mosaic = mode === "mosaic";
   const showBody = terminals.length > 0 && !collapsed;
-  const weightOf = (id: string) => weights[id] ?? 1;
+  const { panes, dividers } = useMemo(() => computeLayout(layout), [layout]);
 
   // Al abrir o elegir una terminal, el panel se despliega.
   useEffect(() => {
@@ -84,6 +80,19 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
   useEffect(() => {
     if (terminals.length === 0) setMaximized(false);
   }, [terminals.length]);
+
+  // El menú contextual se cierra con cualquier clic o con Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
 
   function changeMode(next: DockMode) {
     setMode(next);
@@ -111,54 +120,53 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
     store(HEIGHT_KEY, String(height));
   }
 
-  // ---- Divisores entre paneles (modo mosaico) ----
+  // ---- Divisores del mosaico ----
 
-  function onDividerDown(event: PointerEvent<HTMLDivElement>, firstId: string, secondId: string) {
-    const body = bodyRef.current;
-    if (!body) return;
-    const size = mode === "row" ? body.clientWidth : body.clientHeight;
-    const totalWeight = terminals.reduce((sum, t) => sum + weightOf(t.id), 0);
-    dividerDrag.current = {
-      start: mode === "row" ? event.clientX : event.clientY,
-      perPixel: totalWeight / Math.max(1, size),
-      firstId,
-      secondId,
-      firstWeight: weightOf(firstId),
-      secondWeight: weightOf(secondId),
-    };
+  function onDividerDown(event: PointerEvent<HTMLDivElement>, divider: DividerRect) {
+    dividerDrag.current = divider;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function onDividerMove(event: PointerEvent<HTMLDivElement>) {
-    const drag = dividerDrag.current;
-    if (!drag) return;
-    const position = mode === "row" ? event.clientX : event.clientY;
-    // Lo que gana un panel lo pierde el vecino; ninguno baja del mínimo.
-    const delta = Math.min(
-      drag.secondWeight - MIN_WEIGHT,
-      Math.max(MIN_WEIGHT - drag.firstWeight, (position - drag.start) * drag.perPixel),
+    const divider = dividerDrag.current;
+    const body = bodyRef.current;
+    if (!divider || !body) return;
+    const bounds = body.getBoundingClientRect();
+    // Posición del cursor como fracción del espacio que ocupa esa división.
+    const ratio =
+      divider.direction === "row"
+        ? (event.clientX - bounds.left - divider.parent.x * bounds.width) / (divider.parent.w * bounds.width)
+        : (event.clientY - bounds.top - divider.parent.y * bounds.height) / (divider.parent.h * bounds.height);
+    resizeSplit(divider.splitId, ratio);
+  }
+
+  // ---- Crear terminales ----
+
+  /** Abre una terminal. Con `beside`, parte ese panel en la dirección indicada. */
+  function open(kind: TerminalKind, path: string | null, beside?: string, direction?: SplitDirection) {
+    const name = folderName(path) ?? projectName;
+    if (kind === "claude" && !path) return;
+    openTerminal(
+      {
+        kind,
+        title: kind === "claude" ? `Claude ${name ?? ""}`.trim() : name ? `PS ${name}` : "PowerShell",
+        projectPath: path,
+      },
+      { besideId: beside, direction },
     );
-    setWeights((current) => ({
-      ...current,
-      [drag.firstId]: drag.firstWeight + delta,
-      [drag.secondId]: drag.secondWeight - delta,
-    }));
+    // Partir un panel solo se nota en mosaico.
+    if (beside && !mosaic) changeMode("mosaic");
   }
 
-  function newShell() {
-    openTerminal({
-      kind: "shell",
-      title: projectName ? `PS ${projectName}` : "PowerShell",
-      projectPath,
-    });
-  }
-
-  function newClaude() {
-    if (!projectPath) return;
-    openTerminal({ kind: "claude", title: `Claude ${projectName ?? ""}`.trim(), projectPath });
+  function onPaneContextMenu(event: MouseEvent, terminal: TerminalTab) {
+    event.preventDefault();
+    setActiveId(terminal.id);
+    setMenu({ x: event.clientX, y: event.clientY, terminal });
   }
 
   const barButton = "px-2 py-1 text-xs text-stone-400 hover:bg-stone-800 hover:text-stone-100";
+  const menuItem =
+    "block w-full px-3 py-1 text-left text-xs text-stone-200 hover:bg-orange-700 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent";
 
   return (
     <div
@@ -182,6 +190,7 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
           {terminals.map((t) => (
             <div
               key={t.id}
+              onContextMenu={(e) => onPaneContextMenu(e, t)}
               className={`flex shrink-0 items-center border-r border-stone-800 ${
                 t.id === activeId && !collapsed ? "bg-stone-950 text-orange-400" : "text-stone-400"
               }`}
@@ -207,30 +216,34 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
             </div>
           ))}
         </div>
-        <button className={barButton} title="Nueva terminal PowerShell" onClick={newShell}>
+        <button className={barButton} title="Nueva terminal PowerShell" onClick={() => open("shell", projectPath)}>
           + Terminal
         </button>
         <button
           className={`${barButton} disabled:opacity-30`}
           title={projectPath ? "Nueva sesión de Claude Code en este proyecto" : "Abre un proyecto primero"}
           disabled={!projectPath}
-          onClick={newClaude}
+          onClick={() => open("claude", projectPath)}
         >
           + Claude
         </button>
         {terminals.length > 0 && (
           <>
             <span className="mx-1 h-4 w-px bg-stone-700" />
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                title={m.title}
-                className={`${barButton} ${mode === m.id ? "!text-orange-400" : ""}`}
-                onClick={() => changeMode(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
+            <button
+              title="Mosaico: todas visibles (clic derecho en una terminal para dividirla)"
+              className={`${barButton} ${mosaic ? "!text-orange-400" : ""}`}
+              onClick={() => changeMode("mosaic")}
+            >
+              ▦
+            </button>
+            <button
+              title="Una a la vez (pestañas)"
+              className={`${barButton} ${mosaic ? "" : "!text-orange-400"}`}
+              onClick={() => changeMode("tabs")}
+            >
+              ▭
+            </button>
             <button
               className={barButton}
               title={maximized ? "Restaurar tamaño" : "Maximizar"}
@@ -248,63 +261,124 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
         )}
       </div>
 
-      {/* El cuerpo sigue montado aunque esté plegado, para no matar las terminales.
-          La estructura es la misma en todos los modos: así cambiar de modo no las reinicia. */}
+      {/* Todas las terminales son hijas directas de este contenedor y se acomodan con
+          posiciones absolutas: así dividir, cerrar o cambiar de modo nunca las reinicia. */}
       <div
         ref={bodyRef}
-        className={`flex min-h-0 bg-stone-950 ${mode === "column" ? "flex-col" : "flex-row"} ${
-          maximized && showBody ? "flex-1" : ""
-        }`}
+        className={`relative min-h-0 overflow-hidden bg-stone-950 ${maximized && showBody ? "flex-1" : ""}`}
         style={maximized && showBody ? undefined : { height: showBody ? height : 0 }}
       >
-        {terminals.map((t, index) => {
-          const paneVisible = showBody && (split || t.id === activeId);
-          const previous = terminals[index - 1];
+        {terminals.map((t) => {
+          const rect = panes.find((p) => p.id === t.id)?.rect;
+          const paneVisible = showBody && (mosaic ? !!rect : t.id === activeId);
+          const position =
+            mosaic && rect
+              ? { left: percent(rect.x), top: percent(rect.y), width: percent(rect.w), height: percent(rect.h) }
+              : { left: 0, top: 0, width: "100%", height: "100%" };
           return (
-            <Fragment key={t.id}>
-              {split && showBody && previous && (
+            <div
+              key={t.id}
+              className="absolute flex-col"
+              style={{ ...position, display: paneVisible ? "flex" : "none" }}
+              onPointerDownCapture={() => setActiveId(t.id)}
+              onContextMenu={(e) => onPaneContextMenu(e, t)}
+            >
+              {mosaic && (
                 <div
-                  title="Arrastra para repartir el espacio"
-                  className={`shrink-0 bg-stone-700 hover:bg-orange-700 ${
-                    mode === "row" ? "w-1 cursor-col-resize" : "h-1 cursor-row-resize"
+                  className={`flex shrink-0 items-center border-b border-stone-800 text-[11px] ${
+                    t.id === activeId ? "bg-stone-900 text-orange-400" : "text-stone-500"
                   }`}
-                  onPointerDown={(e) => onDividerDown(e, previous.id, t.id)}
-                  onPointerMove={onDividerMove}
-                  onPointerUp={() => (dividerDrag.current = null)}
-                />
-              )}
-              <div
-                className="min-h-0 min-w-0 flex-col"
-                style={{ display: paneVisible ? "flex" : "none", flex: `${weightOf(t.id)} 1 0` }}
-                onPointerDownCapture={() => setActiveId(t.id)}
-              >
-                {split && (
-                  <div
-                    className={`flex shrink-0 items-center border-b border-stone-800 text-[11px] ${
-                      t.id === activeId ? "bg-stone-900 text-orange-400" : "text-stone-500"
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1 truncate px-2 py-0.5">
-                      {t.kind === "claude" ? "✳ " : "› "}
-                      {t.title}
-                    </span>
-                    <button
-                      title="Cerrar terminal"
-                      className="px-2 hover:text-red-400"
-                      onClick={() => closeTerminal(t.id)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                )}
-                <div className="relative min-h-0 flex-1">
-                  <TerminalView terminal={t} visible={paneVisible} focused={t.id === activeId} />
+                >
+                  <span className="min-w-0 flex-1 truncate px-2 py-0.5">
+                    {t.kind === "claude" ? "✳ " : "› "}
+                    {t.title}
+                  </span>
+                  <button title="Cerrar terminal" className="px-2 hover:text-red-400" onClick={() => closeTerminal(t.id)}>
+                    ×
+                  </button>
                 </div>
+              )}
+              <div className="relative min-h-0 flex-1">
+                <TerminalView terminal={t} visible={paneVisible} focused={t.id === activeId} />
               </div>
-            </Fragment>
+            </div>
           );
         })}
+
+        {mosaic &&
+          showBody &&
+          dividers.map((divider) => {
+            const { parent, ratio, direction } = divider;
+            const style =
+              direction === "row"
+                ? {
+                    left: percent(parent.x + parent.w * ratio),
+                    top: percent(parent.y),
+                    height: percent(parent.h),
+                    width: 5,
+                    transform: "translateX(-50%)",
+                  }
+                : {
+                    top: percent(parent.y + parent.h * ratio),
+                    left: percent(parent.x),
+                    width: percent(parent.w),
+                    height: 5,
+                    transform: "translateY(-50%)",
+                  };
+            return (
+              <div
+                key={divider.splitId}
+                title="Arrastra para repartir el espacio"
+                className={`absolute z-10 bg-stone-700 hover:bg-orange-700 ${
+                  direction === "row" ? "cursor-col-resize" : "cursor-row-resize"
+                }`}
+                style={style}
+                onPointerDown={(e) => onDividerDown(e, divider)}
+                onPointerMove={onDividerMove}
+                onPointerUp={() => (dividerDrag.current = null)}
+              />
+            );
+          })}
       </div>
+
+      {menu && (
+        <div
+          className="fixed z-30 min-w-56 border border-stone-600 bg-stone-900 py-1 shadow-lg"
+          style={{
+            left: Math.min(menu.x, window.innerWidth - 240),
+            top: Math.min(menu.y, window.innerHeight - 190),
+          }}
+          // Que el clic dentro del menú no lo cierre antes de ejecutar la opción.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setMenu(null)}
+        >
+          <button className={menuItem} onClick={() => open("shell", menu.terminal.projectPath, menu.terminal.id, "row")}>
+            › Terminal a la derecha
+          </button>
+          <button className={menuItem} onClick={() => open("shell", menu.terminal.projectPath, menu.terminal.id, "column")}>
+            › Terminal abajo
+          </button>
+          <div className="my-1 border-t border-stone-700" />
+          <button
+            className={menuItem}
+            disabled={!menu.terminal.projectPath}
+            onClick={() => open("claude", menu.terminal.projectPath, menu.terminal.id, "row")}
+          >
+            ✳ Claude a la derecha
+          </button>
+          <button
+            className={menuItem}
+            disabled={!menu.terminal.projectPath}
+            onClick={() => open("claude", menu.terminal.projectPath, menu.terminal.id, "column")}
+          >
+            ✳ Claude abajo
+          </button>
+          <div className="my-1 border-t border-stone-700" />
+          <button className={menuItem} onClick={() => closeTerminal(menu.terminal.id)}>
+            × Cerrar esta terminal
+          </button>
+        </div>
+      )}
     </div>
   );
 }
