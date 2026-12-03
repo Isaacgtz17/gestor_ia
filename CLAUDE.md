@@ -51,11 +51,25 @@ Reglas que se mantienen en todo el código:
 
 `src/` (frontend): `lib/` tiene tipos y llamadas `invoke` por tema, más `layout.ts` (árbol del
 mosaico) y `terminals.tsx` (estado global de paneles). `components/` sigue las pestañas:
-`tasks/`, `timeline/`, `claude/`, `docs/`, `whiteboard/`, `time/`, `terminal/` (escritorio de
-paneles), y las vistas globales `WeekView`, `ProgressView`, `ReportsView`, `SettingsView`.
+`tasks/`, `timeline/` y `time/` (juntas en la pestaña Tiempo), `claude/`, `docs/`, `whiteboard/`,
+`terminal/` (escritorio de paneles), y las vistas globales `WeekView`, `ProgressView`,
+`ReportsView` (con selector de proyecto), `SettingsView`. La pestaña Diagramas se quitó; los
+diagramas que existan se ven desde Notas.
 
 ## Detalles que no son obvios
 
+- **Un escritorio por proyecto**: cada panel tiene `desk` (por defecto, su proyecto) y hay un
+  mosaico por escritorio (`layouts` en `terminals.tsx`). Los paneles de otros escritorios siguen
+  montados y vivos, solo ocultos. `moveTerminal` pasa un panel a otro escritorio sin reiniciarlo.
+- **Estado de los agentes**: `pty.rs` lanza `claude --settings <archivo>` con los hooks de Planner
+  (`hooks::agent_settings_file`), así avisan sin instalar nada en el proyecto. Un Claude abierto
+  a mano dentro de una terminal PowerShell no cuenta como agente.
+- **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
+  lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.
+- **Editar `terminals.tsx` con la app abierta** rompe la recarga en caliente (pantalla en
+  blanco): hay que reiniciar `tauri dev`. Editar `TerminalView.tsx` reinicia las terminales.
+- **Orden y pestañas a medida**: en `config.json`, `projectOrder: "manual"` (orden de proyectos
+  al arrastrar) y `tabs: { order, hidden }` (barra de pestañas). Viven en los campos extra.
 - **Paneles**: todos son hijos directos de un contenedor y se colocan con posiciones absolutas
   calculadas del árbol (`computeLayout`). No anidar componentes por panel: reubicar un panel en
   el árbol de React reiniciaría su terminal.
@@ -94,5 +108,8 @@ Pendientes conocidos:
 - Probar que la X cierra la app y que la ventanita de captura aparece y guarda.
 - Idea abierta: abrir también Tareas o Timeline como panel dentro del escritorio.
 - No hay "renombrar" para notas, diagramas ni pizarrones.
-- `npm audit` reporta vulnerabilidades en dependencias transitivas (Excalidraw, Mermaid); revisar
-  antes de distribuir.
+- `npm audit`: quedan 5 avisos (katex y nanoid 4, dentro de Excalidraw/Mermaid) que solo se
+  arreglan bajando Excalidraw de versión. El resto se resolvió con `overrides` en `package.json`.
+- Si se cierra la app se cierran las terminales (las sesiones de Claude se reanudan con "Abrir").
+- La marca "espera" de un agente se queda puesta tras aprobar un permiso, hasta que termina el turno.
+- Textos de la interfaz: cortos, sin aclaraciones dentro de la etiqueta (van en el `title`).
