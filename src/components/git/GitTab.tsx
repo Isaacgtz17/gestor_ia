@@ -110,6 +110,8 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
 
   return (
     <div className="h-full overflow-y-auto p-4 text-stone-800 dark:text-stone-200">
+      {/* Ancho limitado: en pantallas anchas la fecha quedaba demasiado lejos del texto. */}
+      <div className="max-w-6xl">
       {risky && (
         <section className="mb-5 border border-red-600 px-3 py-2 text-xs">
           <h2 className="mb-1 font-bold uppercase tracking-widest text-red-600">! Cuidado</h2>
@@ -266,6 +268,7 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
           </div>
         ))}
       </Section>
+      </div>
     </div>
   );
 }
