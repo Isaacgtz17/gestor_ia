@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   gitCommitFiles,
   gitOverview,
@@ -33,6 +33,7 @@ const QUICK_COMMANDS: { label: string; text: string; title: string }[] = [
 ];
 
 const TERMINAL_KEY = "brakt.gitTerminal";
+const SPLIT_KEY = "brakt.gitSplit";
 
 /** Nombre de rama entre comillas de PowerShell, por si trae caracteres raros. */
 function quoted(name: string): string {
@@ -81,6 +82,18 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   const terminalBox = useRef<HTMLDivElement>(null);
   // La terminal se puede cerrar para dejarle todo el ancho al resumen; se recuerda la elección.
   const [showTerminal, setShowTerminal] = useState(() => localStorage.getItem(TERMINAL_KEY) !== "0");
+  // Ancho de la terminal en % de la pestaña; se cambia arrastrando la línea que las separa.
+  const [split, setSplit] = useState(() => {
+    const saved = Number(localStorage.getItem(SPLIT_KEY));
+    return saved >= 20 && saved <= 80 ? saved : 40;
+  });
+  const layoutBox = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  function dragSplit(clientX: number) {
+    const box = layoutBox.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    setSplit(Math.min(80, Math.max(20, ((box.right - clientX) / box.width) * 100)));
+  }
   function toggleTerminal() {
     localStorage.setItem(TERMINAL_KEY, showTerminal ? "0" : "1");
     setShowTerminal(!showTerminal);
@@ -159,8 +172,12 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   const shownBranches = showMerged ? branches : branches.filter((b) => b.current || !b.merged);
 
   return (
-    <div className="flex h-full flex-col text-stone-800 lg:flex-row dark:text-stone-200">
-      <div className="relative min-h-0 flex-1 overflow-y-auto p-4 lg:flex-[3]">
+    <div
+      ref={layoutBox}
+      className="flex h-full flex-col text-stone-800 lg:flex-row dark:text-stone-200"
+      style={{ "--git-term": `${split}%` } as CSSProperties}
+    >
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-4 lg:min-w-0">
         {!showTerminal && (
           <button
             title="Abrir la terminal de git"
@@ -345,7 +362,25 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
       </div>
 
       {showTerminal && (
-      <div className="flex h-72 shrink-0 flex-col border-t border-stone-300 lg:h-auto lg:min-w-0 lg:flex-[2] lg:border-t-0 lg:border-l dark:border-stone-700">
+        // Línea para cambiar el ancho de la terminal (solo con la terminal a la derecha).
+        <div
+          title="Arrastra para cambiar el ancho de la terminal"
+          className={`hidden w-1 shrink-0 cursor-col-resize lg:block ${
+            dragging ? "bg-orange-600" : "bg-stone-300 hover:bg-orange-600 dark:bg-stone-700"
+          }`}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDragging(true);
+          }}
+          onPointerMove={(event) => dragging && dragSplit(event.clientX)}
+          onPointerUp={() => {
+            setDragging(false);
+            localStorage.setItem(SPLIT_KEY, String(Math.round(split)));
+          }}
+        />
+      )}
+      {showTerminal && (
+      <div className="flex h-72 shrink-0 flex-col border-t border-stone-300 lg:h-auto lg:w-[var(--git-term)] lg:min-w-0 lg:border-t-0 dark:border-stone-700">
         <div className="flex flex-wrap items-center gap-x-1 border-b border-stone-300 px-2 py-1 text-[11px] dark:border-stone-700">
           <span className="pr-1 uppercase tracking-widest text-stone-500" title="Cada botón escribe el comando; tú pulsas Enter">
             git
