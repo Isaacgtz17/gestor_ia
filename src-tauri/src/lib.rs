@@ -87,6 +87,7 @@ pub fn run() {
             git::git_overview,
             git::git_pull_requests,
             git::git_commit_files,
+            git::git_check_remote,
             tasks::list_tasks,
             tasks::save_task,
             tasks::delete_task,

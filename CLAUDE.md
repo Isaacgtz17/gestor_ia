@@ -90,6 +90,9 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   anota `.planner/`, `.env` y `.env.*` en `.git/info/exclude` (local, no toca el `.gitignore`).
   No deshace lo ya confirmado: la pestaña Git avisa en rojo si `.planner/` o archivos con pinta
   de credenciales (`is_secret_name`) están versionados o sin ignorar.
+- **Aviso de cambios en el remoto**: `useRemoteNews` (en `Sidebar`) llama a `git_check_remote`
+  (un `git fetch` + contar) para cada proyecto visible, de uno en uno, al arrancar y cada 10
+  minutos; la barra lateral muestra `↓N` junto al proyecto. No hace pull: solo avisa.
 - **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no
   está en la lista de paneles: vive mientras la pestaña está abierta. Los botones y los clics en
   ramas usan `typeInTerminal`, que escribe el comando sin Enter: la app nunca ejecuta git sola.
