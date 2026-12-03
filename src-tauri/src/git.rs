@@ -9,7 +9,8 @@ use std::process::Command;
 /// Separador de campos en las salidas de git (no aparece en mensajes ni nombres).
 const SEP: char = '\u{1f}';
 const MAX_COMMITS: &str = "40";
-const MAX_BRANCHES: usize = 40;
+const MAX_BRANCHES: usize = 200;
+const MAX_CHANGES: usize = 200;
 
 #[derive(Debug, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,15 @@ pub struct GitStatus {
     pub modified: u32,
     pub untracked: u32,
     pub conflicts: u32,
+}
+
+/// Un archivo con cambios sin confirmar.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitChange {
+    pub path: String,
+    /// `nuevo`, `cambiado`, `agregado`, `borrado`, `renombrado` o `conflicto`.
+    pub kind: String,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -55,6 +65,7 @@ pub struct GitBranch {
 pub struct GitOverview {
     pub is_repo: bool,
     pub status: GitStatus,
+    pub changes: Vec<GitChange>,
     pub commits: Vec<GitCommit>,
     pub branches: Vec<GitBranch>,
     /// `.planner/` ya entró a algún commit: ignorarlo no basta, hay que sacarlo del repositorio.
@@ -142,6 +153,46 @@ fn loose_secrets(status_text: &str) -> Vec<String> {
         .filter_map(|line| line.strip_prefix("? "))
         .filter(|path| is_secret_name(path))
         .map(str::to_string)
+        .collect()
+}
+
+/// Archivos con cambios sin confirmar, de la misma salida de `git status --porcelain=v2`.
+fn parse_changes(text: &str) -> Vec<GitChange> {
+    // Tipo de cambio según las dos letras de estado (preparado y sin preparar).
+    let kind_of = |xy: &str| {
+        if xy.contains('D') {
+            "borrado"
+        } else if xy.contains('R') {
+            "renombrado"
+        } else if xy.contains('A') {
+            "agregado"
+        } else {
+            "cambiado"
+        }
+    };
+    text.lines()
+        .filter_map(|line| {
+            let (kind, path) = if let Some(path) = line.strip_prefix("? ") {
+                ("nuevo", path)
+            } else if line.starts_with("1 ") {
+                let mut parts = line.splitn(9, ' ');
+                (kind_of(parts.nth(1)?), parts.nth(6)?)
+            } else if line.starts_with("2 ") {
+                let mut parts = line.splitn(10, ' ');
+                let xy = parts.nth(1)?;
+                // Tras el nombre nuevo viene un tabulador y el nombre anterior.
+                (kind_of(xy), parts.nth(7)?.split('\t').next()?)
+            } else if line.starts_with("u ") {
+                ("conflicto", line.splitn(11, ' ').nth(10)?)
+            } else {
+                return None;
+            };
+            Some(GitChange {
+                path: path.to_string(),
+                kind: kind.to_string(),
+            })
+        })
+        .take(MAX_CHANGES)
         .collect()
 }
 
@@ -263,12 +314,31 @@ pub fn git_overview(project_path: String) -> GitOverview {
     GitOverview {
         is_repo: true,
         status,
+        changes: parse_changes(&status_text),
         commits,
         branches,
         planner_tracked,
         secrets_tracked,
         secrets_loose: loose_secrets(&status_text),
     }
+}
+
+/// Archivos que tocó un commit, como `M ruta` (letra de git: A agregado, M cambiado, D borrado).
+#[tauri::command(async)]
+pub fn git_commit_files(project_path: String, hash: String) -> Vec<String> {
+    // El identificador viene del frontend: solo se acepta si son letras y números de un hash.
+    if hash.len() < 4 || hash.len() > 40 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Vec::new();
+    }
+    git(&project_path, &["show", "--name-status", "--format=", &hash])
+        .map(|text| {
+            text.lines()
+                .filter(|line| !line.trim().is_empty())
+                .take(MAX_CHANGES)
+                .map(|line| line.replace('\t', " "))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// PR abiertos del proyecto, con la herramienta `gh` del usuario (consulta a GitHub).
@@ -324,6 +394,28 @@ mod tests {
             assert!(!is_secret_name(path), "{path}");
         }
         assert_eq!(loose_secrets("# branch.head main\n? .env\n? nota.txt\n1 .M x .env.local\n"), vec![".env"]);
+    }
+
+    #[test]
+    fn lists_changed_files_with_their_kind() {
+        let text = "# branch.head main\n\
+                    1 .M N... 100644 100644 100644 a b src/con espacio.rs\n\
+                    1 D. N... 100644 000000 000000 a b viejo.rs\n\
+                    2 R. N... 100644 100644 100644 a b R100 nuevo.rs\tantes.rs\n\
+                    u UU N... 100644 100644 100644 100644 a b c choque.rs\n\
+                    ? suelto.txt\n";
+        let got: Vec<(String, String)> = parse_changes(text).into_iter().map(|c| (c.kind, c.path)).collect();
+        let want = [
+            ("cambiado", "src/con espacio.rs"),
+            ("borrado", "viejo.rs"),
+            ("renombrado", "nuevo.rs"),
+            ("conflicto", "choque.rs"),
+            ("nuevo", "suelto.txt"),
+        ];
+        assert_eq!(got.len(), want.len());
+        for ((kind, path), (want_kind, want_path)) in got.iter().zip(want) {
+            assert_eq!((kind.as_str(), path.as_str()), (want_kind, want_path));
+        }
     }
 
     #[test]

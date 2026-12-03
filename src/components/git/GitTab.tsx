@@ -1,6 +1,13 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { gitOverview, gitPullRequests, type GitOverview, type PullRequests } from "../../lib/git";
+import {
+  gitCommitFiles,
+  gitOverview,
+  gitPullRequests,
+  type GitChange,
+  type GitOverview,
+  type PullRequests,
+} from "../../lib/git";
 
 const HEADING = "mb-1 text-[11px] uppercase tracking-widest text-stone-500";
 const ROW = "flex gap-3 border-b border-stone-200 py-0.5 text-xs dark:border-stone-800";
@@ -14,6 +21,23 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Marca y color de cada tipo de cambio, al estilo de git. */
+const CHANGE_MARK: Record<GitChange["kind"], [string, string]> = {
+  nuevo: ["+", "text-green-600"],
+  agregado: ["+", "text-green-600"],
+  cambiado: ["~", "text-amber-600"],
+  renombrado: ["→", "text-amber-600"],
+  borrado: ["-", "text-red-600"],
+  conflicto: ["!", "font-bold text-red-600"],
+};
+
+/** Color de una línea `M ruta` de un commit según su letra. */
+function fileColor(line: string): string {
+  if (line.startsWith("A")) return "text-green-600";
+  if (line.startsWith("D")) return "text-red-600";
+  return "text-stone-500";
+}
+
 /**
  * Pestaña Git: resumen de solo lectura (rama, cambios, commits, ramas y PR abiertos).
  * No hay botones para confirmar, subir ni fusionar: eso se le pide a un agente o se hace
@@ -22,6 +46,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function GitTab({ projectPath }: { projectPath: string }) {
   const [overview, setOverview] = useState<GitOverview | null>(null);
   const [pulls, setPulls] = useState<PullRequests | null>(null);
+  const [showMerged, setShowMerged] = useState(false);
+  /** Commit desplegado y los archivos que tocó (`null` mientras se leen). */
+  const [openCommit, setOpenCommit] = useState<{ hash: string; files: string[] | null } | null>(null);
+
+  function toggleCommit(hash: string) {
+    if (openCommit?.hash === hash) return setOpenCommit(null);
+    setOpenCommit({ hash, files: null });
+    gitCommitFiles(projectPath, hash)
+      .then((files) => setOpenCommit((current) => (current?.hash === hash ? { hash, files } : current)))
+      .catch(() => setOpenCommit(null));
+  }
 
   const reload = useCallback(() => {
     gitOverview(projectPath)
@@ -38,6 +73,7 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   useEffect(() => {
     setOverview(null);
     setPulls(null);
+    setOpenCommit(null);
     reload();
     reloadPulls();
   }, [reload, reloadPulls]);
@@ -65,9 +101,12 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   if (!overview) return <p className="p-4 text-xs text-stone-500">Leyendo git…</p>;
   if (!overview.isRepo) return <p className="p-4 text-xs text-stone-500">Este proyecto no usa git.</p>;
 
-  const { status, commits, branches, plannerTracked, secretsTracked, secretsLoose } = overview;
+  const { status, changes, commits, branches, plannerTracked, secretsTracked, secretsLoose } = overview;
   const risky = plannerTracked || secretsTracked.length > 0 || secretsLoose.length > 0;
   const dirty = status.modified + status.untracked + status.conflicts;
+  // Las ramas ya fusionadas son ruido: se esconden salvo que se pidan.
+  const mergedCount = branches.filter((b) => b.merged && !b.current).length;
+  const shownBranches = showMerged ? branches : branches.filter((b) => b.current || !b.merged);
 
   return (
     <div className="h-full overflow-y-auto p-4 text-stone-800 dark:text-stone-200">
@@ -134,8 +173,24 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
         </Section>
       )}
 
-      <Section title={`Ramas · ${branches.length}`}>
-        {branches.map((branch) => (
+      {changes.length > 0 && (
+        <Section title={`Sin confirmar · ${changes.length}`}>
+          <div className="max-h-56 overflow-y-auto">
+            {changes.map((change) => {
+              const [mark, color] = CHANGE_MARK[change.kind] ?? CHANGE_MARK.cambiado;
+              return (
+                <div key={change.path} className={ROW} title={change.kind}>
+                  <span className={`w-3 shrink-0 ${color}`}>{mark}</span>
+                  <span className="min-w-0 flex-1 truncate">{change.path}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+      )}
+
+      <Section title={`Ramas · ${shownBranches.length}`}>
+        {shownBranches.map((branch) => (
           <div key={branch.name} className={ROW} title={branch.subject}>
             <span
               className={`min-w-0 flex-1 truncate ${
@@ -166,18 +221,48 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
             <span className="w-20 shrink-0 text-right text-stone-500">{branch.date}</span>
           </div>
         ))}
+        {mergedCount > 0 && (
+          <button
+            className="mt-1 text-[11px] text-stone-500 hover:text-orange-600"
+            onClick={() => setShowMerged(!showMerged)}
+          >
+            {showMerged ? "Ocultar fusionadas" : `Ver fusionadas (${mergedCount})`}
+          </button>
+        )}
       </Section>
 
       <Section title="Últimos commits">
         {commits.length === 0 && <p className="text-xs text-stone-500">Todavía no hay commits.</p>}
         {commits.map((commit) => (
-          <div key={commit.hash} className={ROW}>
-            <span className="w-16 shrink-0 text-orange-700 dark:text-orange-500">{commit.hash}</span>
+          <div key={commit.hash}>
+          <div
+            className={`${ROW} cursor-pointer hover:bg-stone-200 dark:hover:bg-stone-900`}
+            onClick={() => toggleCommit(commit.hash)}
+          >
+            <span className="w-16 shrink-0 text-orange-700 dark:text-orange-500">
+              {openCommit?.hash === commit.hash ? "▾" : "▸"} {commit.hash}
+            </span>
             <span className="min-w-0 flex-1 truncate" title={commit.subject}>
               {commit.subject}
             </span>
             <span className="hidden w-28 shrink-0 truncate text-right text-stone-500 sm:block">{commit.author}</span>
             <span className="w-32 shrink-0 text-right text-stone-500">{commit.date}</span>
+          </div>
+          {openCommit?.hash === commit.hash && (
+            <div className="border-b border-stone-200 py-1 pl-16 text-[11px] dark:border-stone-800">
+              {openCommit.files === null ? (
+                <p className="text-stone-500">…</p>
+              ) : openCommit.files.length === 0 ? (
+                <p className="text-stone-500">Sin archivos (fusión).</p>
+              ) : (
+                openCommit.files.map((line) => (
+                  <p key={line} className={`truncate ${fileColor(line)}`}>
+                    {line}
+                  </p>
+                ))
+              )}
+            </div>
+          )}
           </div>
         ))}
       </Section>

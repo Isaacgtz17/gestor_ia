@@ -13,6 +13,12 @@ export interface GitStatus {
   conflicts: number;
 }
 
+/** Un archivo con cambios sin confirmar. */
+export interface GitChange {
+  path: string;
+  kind: "nuevo" | "cambiado" | "agregado" | "borrado" | "renombrado" | "conflicto";
+}
+
 export interface GitCommit {
   hash: string;
   author: string;
@@ -36,6 +42,7 @@ export interface GitBranch {
 export interface GitOverview {
   isRepo: boolean;
   status: GitStatus;
+  changes: GitChange[];
   commits: GitCommit[];
   branches: GitBranch[];
   /** `.planner/` ya entró a algún commit del repositorio. */
@@ -67,4 +74,9 @@ export function gitOverview(projectPath: string): Promise<GitOverview> {
 
 export function gitPullRequests(projectPath: string): Promise<PullRequests> {
   return invoke("git_pull_requests", { projectPath });
+}
+
+/** Archivos que tocó un commit, como `M ruta` (A agregado, M cambiado, D borrado). */
+export function gitCommitFiles(projectPath: string, hash: string): Promise<string[]> {
+  return invoke("git_commit_files", { projectPath, hash });
 }
