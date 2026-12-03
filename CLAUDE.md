@@ -93,6 +93,12 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
 - **Aviso de cambios en el remoto**: `useRemoteNews` (en `Sidebar`) llama a `git_check_remote`
   (un `git fetch` + contar) para cada proyecto visible, de uno en uno, al arrancar y cada 10
   minutos; la barra lateral muestra `↓N` junto al proyecto. No hace pull: solo avisa.
+- **Limpiar un agente aislado**: "Cerrar y limpiar su copia" (menú del panel) consulta
+  `agent_worktree_pending`; si hay trabajo sin traer, pregunta. Luego cierra el panel, espera a
+  que muera el proceso y llama a `remove_agent_worktree` (desbloquea, borra la copia y la rama).
+  Las copias huérfanas ya fusionadas se limpian desde la pestaña Git ("✓ fusionada · limpiar").
+- **Sonido de espera**: `config.waitSound` (campo extra, apagado por defecto); `App.tsx` llama a
+  `playWaitSound` (tonos generados con WebAudio, sin archivo) cuando un agente pasa a esperar.
 - **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no
   está en la lista de paneles: vive mientras la pestaña está abierta. Los botones y los clics en
   ramas usan `typeInTerminal`, que escribe el comando sin Enter: la app nunca ejecuta git sola.
@@ -156,7 +162,6 @@ Pendientes conocidos:
   de la barra lateral), CLAUDE.md y avisos de Claude. Ctrl+K ya se vio funcionando.
 - Probar que la X cierra la app y que la ventanita de captura aparece y guarda.
 - Idea abierta: abrir también Tareas o Timeline como panel dentro del escritorio.
-- No hay "renombrar" para notas, diagramas ni pizarrones.
 - `npm audit`: quedan 5 avisos (katex y nanoid 4, dentro de Excalidraw/Mermaid) que solo se
   arreglan bajando Excalidraw de versión. El resto se resolvió con `overrides` en `package.json`.
 - Al cerrar la app se cierran los procesos; al reabrir, los paneles vuelven y Claude se reanuda,

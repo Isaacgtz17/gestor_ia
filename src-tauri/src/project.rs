@@ -5,6 +5,7 @@ use serde::Serialize;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Subcarpetas que se crean al inicializar.
 const SUBDIRS: [&str; 6] = [
@@ -135,6 +136,91 @@ pub fn ignore_agent_worktrees(project_path: String) -> Result<(), String> {
     }
 }
 
+/// Nombre de copia aceptable: viene del frontend y acaba en una ruta y en un nombre de rama.
+fn worktree_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Ejecuta git en una carpeta; devuelve su salida o el mensaje de error de git.
+fn git_in(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(dir).args(args);
+    crate::reports::hide_console(&mut command);
+    let output = command
+        .output()
+        .map_err(|e| format!("No se pudo ejecutar git: {e}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+    }
+}
+
+/// Carpeta y rama de la copia de un agente aislado.
+fn agent_worktree(project_path: &str, name: &str) -> Result<(PathBuf, String), String> {
+    if !worktree_name_ok(name) {
+        return Err(format!("Nombre de copia inválido: {name}"));
+    }
+    let dir = Path::new(project_path).join(".claude").join("worktrees").join(name);
+    Ok((dir, format!("worktree-{name}")))
+}
+
+fn branch_exists(project: &Path, branch: &str) -> bool {
+    git_in(project, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok()
+}
+
+/// Lo que se perdería al borrar la copia de un agente: archivos sin confirmar y commits que
+/// todavía no están en la rama abierta del proyecto. Lista vacía = se puede borrar sin perder nada.
+#[tauri::command(async)]
+pub fn agent_worktree_pending(project_path: String, name: String) -> Result<Vec<String>, String> {
+    let (dir, branch) = agent_worktree(&project_path, &name)?;
+    let project = Path::new(&project_path);
+    let mut pending = Vec::new();
+    if dir.is_dir() {
+        let changed = git_in(&dir, &["status", "--porcelain"])
+            .map(|text| text.lines().filter(|l| !l.trim().is_empty()).count())
+            .unwrap_or(0);
+        if changed > 0 {
+            pending.push(format!("{changed} archivos con cambios sin confirmar"));
+        }
+    }
+    if branch_exists(project, &branch) {
+        let ahead: u32 = git_in(project, &["rev-list", "--count", &format!("HEAD..{branch}")])
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+            .unwrap_or(0);
+        if ahead > 0 {
+            pending.push(format!("{ahead} commits que no están en el proyecto"));
+        }
+    }
+    Ok(pending)
+}
+
+/// Borra la copia de un agente aislado y su rama. No pregunta: quien llama ya mostró lo que se
+/// pierde (`agent_worktree_pending`). El agente debe estar cerrado, o Windows no deja borrar.
+#[tauri::command(async)]
+pub fn remove_agent_worktree(project_path: String, name: String) -> Result<(), String> {
+    let (dir, branch) = agent_worktree(&project_path, &name)?;
+    let project = Path::new(&project_path);
+    let dir_text = dir.to_string_lossy().to_string();
+    if dir.is_dir() {
+        // Claude Code deja su copia bloqueada mientras la usa.
+        let _ = git_in(project, &["worktree", "unlock", &dir_text]);
+        git_in(project, &["worktree", "remove", "--force", &dir_text])
+            .map_err(|e| format!("No se pudo borrar la copia (¿sigue abierto el agente?): {e}"))?;
+    } else {
+        // La carpeta ya no está: que git olvide el registro.
+        let _ = git_in(project, &["worktree", "prune"]);
+    }
+    if branch_exists(project, &branch) {
+        git_in(project, &["branch", "-D", &branch])
+            .map_err(|e| format!("No se pudo borrar la rama {branch}: {e}"))?;
+    }
+    Ok(())
+}
+
 fn pretty(value: &serde_json::Value) -> Result<String, String> {
     serde_json::to_string_pretty(value)
         .map(|s| s + "\n")
@@ -176,6 +262,52 @@ mod tests {
         let text = with_lines_ignored(".env\n", &PRIVATE_IGNORE).unwrap();
         assert_eq!(text, ".env\n.planner/\n.env.*\n!.env.example\n");
         assert!(with_lines_ignored(&text, &PRIVATE_IGNORE).is_none());
+    }
+
+    #[test]
+    fn rejects_worktree_names_that_could_leave_the_folder() {
+        assert!(worktree_name_ok("brakt-1a2b"));
+        for bad in ["", "..", "a/b", "a\\b", "a b", "x;y"] {
+            assert!(!worktree_name_ok(bad), "{bad}");
+        }
+        assert!(agent_worktree("C:\\p", "..\\fuera").is_err());
+    }
+
+    #[test]
+    fn reports_pending_work_and_removes_worktree_and_branch() {
+        let root = std::env::temp_dir().join(format!("planner-wt-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        // Sin git en la máquina no hay nada que probar.
+        if git_in(&root, &["init", "-q"]).is_err() {
+            return;
+        }
+        let commit = |dir: &Path, message: &str| {
+            git_in(dir, &["add", "-A"]).unwrap();
+            git_in(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message]).unwrap();
+        };
+        fs::write(root.join("a.txt"), "uno").unwrap();
+        commit(&root, "inicio");
+        let project = root.to_string_lossy().to_string();
+        let copy = root.join(".claude").join("worktrees").join("x1");
+        let copy_text = copy.to_string_lossy().to_string();
+        git_in(&root, &["worktree", "add", "-q", "-b", "worktree-x1", &copy_text]).unwrap();
+        git_in(&root, &["worktree", "lock", &copy_text]).unwrap();
+
+        // Recién creada no hay nada que perder.
+        assert!(agent_worktree_pending(project.clone(), "x1".into()).unwrap().is_empty());
+        // Un commit propio y un archivo suelto: dos avisos.
+        fs::write(copy.join("b.txt"), "dos").unwrap();
+        commit(&copy, "trabajo del agente");
+        fs::write(copy.join("c.txt"), "tres").unwrap();
+        assert_eq!(agent_worktree_pending(project.clone(), "x1".into()).unwrap().len(), 2);
+
+        remove_agent_worktree(project.clone(), "x1".into()).unwrap();
+        assert!(!copy.exists());
+        assert!(!branch_exists(&root, "worktree-x1"));
+        // Repetirlo no falla.
+        remove_agent_worktree(project, "x1".into()).unwrap();
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

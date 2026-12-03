@@ -26,6 +26,11 @@ export function writeDoc(projectPath: string, folder: DocFolder, name: string, c
   return invoke("write_doc", { projectPath, folder, name, content });
 }
 
+/** Cambia el nombre de archivo de un documento (falla si el nuevo ya existe). */
+export function renameDoc(projectPath: string, folder: DocFolder, name: string, newName: string): Promise<void> {
+  return invoke("rename_doc", { projectPath, folder, name, newName });
+}
+
 export function deleteDoc(projectPath: string, folder: DocFolder, name: string): Promise<void> {
   return invoke("delete_doc", { projectPath, folder, name });
 }

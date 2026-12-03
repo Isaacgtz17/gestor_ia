@@ -127,7 +127,6 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
       projectPath,
       sessionId: row.sessionId,
       args: ["--resume", row.sessionId],
-      maximize: true,
     });
   }
 
@@ -139,7 +138,6 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
       projectPath,
       sessionId,
       args: ["--session-id", sessionId],
-      maximize: true,
     });
   }
 

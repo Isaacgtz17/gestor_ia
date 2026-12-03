@@ -77,7 +77,6 @@ export async function startTaskSession(
     projectPath,
     sessionId,
     args: ["--session-id", sessionId, prompt],
-    maximize: true,
   });
 }
 
@@ -105,3 +104,13 @@ export async function isolatedAgentOptions(projectPath: string, projectName: str
 export const MERGE_REQUEST =
   "Confirma tus cambios pendientes y fusiona la rama de esta copia de trabajo en la rama que tiene " +
   "abierta la carpeta original del proyecto. Si hay conflictos, detente y explícamelos.";
+
+/** Lo que se perdería al borrar la copia de un agente aislado. Vacío = nada. */
+export function agentWorktreePending(projectPath: string, name: string): Promise<string[]> {
+  return invoke("agent_worktree_pending", { projectPath, name });
+}
+
+/** Borra la copia de un agente aislado y su rama. El agente debe estar cerrado. */
+export function removeAgentWorktree(projectPath: string, name: string): Promise<void> {
+  return invoke("remove_agent_worktree", { projectPath, name });
+}

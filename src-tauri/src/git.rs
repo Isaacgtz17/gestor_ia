@@ -364,6 +364,26 @@ pub fn git_check_remote(project_path: String) -> Option<u32> {
     git(path, &["rev-list", "--count", "HEAD..@{u}"])?.trim().parse().ok()
 }
 
+/// ¿Es una dirección web segura de abrir? Solo `https://`, sin espacios ni caracteres de control.
+fn is_safe_url(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() < 2000
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+/// Abre una dirección web en el navegador del sistema (p. ej. un PR).
+#[tauri::command]
+pub fn open_in_browser(url: String) -> Result<(), String> {
+    if !is_safe_url(&url) {
+        return Err("Dirección no válida".to_string());
+    }
+    // Sin pasar por `cmd`: la dirección va como argumento, no como texto de una orden.
+    let mut command = Command::new("rundll32");
+    command.args(["url.dll,FileProtocolHandler", &url]);
+    hide_console(&mut command);
+    command.spawn().map(|_| ()).map_err(|e| format!("No se pudo abrir el navegador: {e}"))
+}
+
 /// PR abiertos del proyecto, con la herramienta `gh` del usuario (consulta a GitHub).
 #[tauri::command(async)]
 pub fn git_pull_requests(project_path: String) -> PullRequests {
@@ -438,6 +458,14 @@ mod tests {
         assert_eq!(got.len(), want.len());
         for ((kind, path), (want_kind, want_path)) in got.iter().zip(want) {
             assert_eq!((kind.as_str(), path.as_str()), (want_kind, want_path));
+        }
+    }
+
+    #[test]
+    fn only_plain_https_addresses_are_opened() {
+        assert!(is_safe_url("https://github.com/a/b/pull/7"));
+        for bad in ["http://x", "file:///c:/x", "https://x y", "https://x\"&calc", "calc.exe"] {
+            assert!(!is_safe_url(bad), "{bad}");
         }
     }
 

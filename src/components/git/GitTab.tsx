@@ -1,15 +1,17 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { removeAgentWorktree } from "../../lib/claude";
 import {
   gitCommitFiles,
   gitOverview,
   gitPullRequests,
+  openInBrowser,
   type GitChange,
   type GitOverview,
   type PullRequests,
 } from "../../lib/git";
 import { GIT_CHANGED, GIT_REMOTE } from "../../lib/gitRemote";
-import { typeInTerminal, type TerminalTab } from "../../lib/terminals";
+import { typeInTerminal, useTerminals, type TerminalTab } from "../../lib/terminals";
 import TerminalView from "../terminal/TerminalView";
 
 const HEADING = "mb-1 text-[11px] uppercase tracking-widest text-stone-500";
@@ -69,6 +71,16 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   const [overview, setOverview] = useState<GitOverview | null>(null);
   const [pulls, setPulls] = useState<PullRequests | null>(null);
   const [showMerged, setShowMerged] = useState(false);
+  const { terminals } = useTerminals();
+  const [notice, setNotice] = useState<string | null>(null);
+
+  /** Borra la copia y la rama de un agente aislado que ya no tiene panel abierto. */
+  function cleanAgentBranch(branch: string) {
+    setNotice(null);
+    removeAgentWorktree(projectPath, branch.replace(/^worktree-/, ""))
+      .then(reload)
+      .catch((e) => setNotice(String(e)));
+  }
 
   // Terminal propia de la pestaña, en la carpeta del proyecto. No es un panel del escritorio:
   // vive mientras la pestaña está abierta y empieza limpia cada vez.
@@ -177,8 +189,8 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   const risky = plannerTracked || secretsTracked.length > 0 || secretsLoose.length > 0;
   const dirty = status.modified + status.untracked + status.conflicts;
   // Las ramas ya fusionadas son ruido: se esconden salvo que se pidan.
-  const mergedCount = branches.filter((b) => b.merged && !b.current).length;
-  const shownBranches = showMerged ? branches : branches.filter((b) => b.current || !b.merged);
+  const mergedCount = branches.filter((b) => b.merged && !b.current && !b.agent).length;
+  const shownBranches = showMerged ? branches : branches.filter((b) => b.current || !b.merged || b.agent);
 
   return (
     <div
@@ -257,7 +269,12 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
         <Section title={`PR abiertos · ${pulls.list.length}`}>
           {pulls.list.length === 0 && <p className="text-xs text-stone-500">Ninguno.</p>}
           {pulls.list.map((pr) => (
-            <div key={pr.number} className={ROW} title={pr.url}>
+            <div
+              key={pr.number}
+              className={`${ROW} cursor-pointer hover:bg-stone-200 dark:hover:bg-stone-900`}
+              title={`Abrir en el navegador\n${pr.url}`}
+              onClick={() => openInBrowser(pr.url).catch(() => {})}
+            >
               <span className="w-10 shrink-0 text-orange-700 dark:text-orange-500">#{pr.number}</span>
               <span className="min-w-0 flex-1 truncate">
                 {pr.draft && <span className="text-stone-500">[borrador] </span>}
@@ -287,6 +304,7 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
       )}
 
       <Section title={`Ramas · ${shownBranches.length}`}>
+        {notice && <p className="mb-1 text-xs text-red-600">{notice}</p>}
         {shownBranches.map((branch) => (
           <div key={branch.name} className={ROW} title={branch.subject}>
             <span
@@ -319,6 +337,14 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
             >
               {branch.current ? (
                 <span className="text-stone-500">abierta</span>
+              ) : branch.merged && branch.agent && !terminals.some((t) => `worktree-${t.worktree}` === branch.name) ? (
+                <button
+                  title="Agente aislado ya fusionado y sin panel abierto: borra su copia y su rama"
+                  className="text-stone-500 hover:text-red-500"
+                  onClick={() => cleanAgentBranch(branch.name)}
+                >
+                  ✓ fusionada · limpiar
+                </button>
               ) : branch.merged ? (
                 <span className="text-stone-500">✓ fusionada</span>
               ) : (

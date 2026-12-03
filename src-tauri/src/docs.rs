@@ -109,9 +109,46 @@ pub fn delete_doc(project_path: String, folder: String, name: String) -> Result<
     fs::remove_file(&path).map_err(|e| format!("No se pudo borrar {}: {e}", path.display()))
 }
 
+/// Cambia el nombre de archivo de un documento. No pisa uno que ya exista.
+#[tauri::command]
+pub fn rename_doc(
+    project_path: String,
+    folder: String,
+    name: String,
+    new_name: String,
+) -> Result<(), String> {
+    let from = doc_path(&project_path, &folder, &name)?;
+    let to = doc_path(&project_path, &folder, &new_name)?;
+    if !from.exists() {
+        return Err(format!("Ya no existe: {name}"));
+    }
+    if to.exists() {
+        return Err(format!("Ya hay un documento llamado {new_name}"));
+    }
+    fs::rename(&from, &to).map_err(|e| format!("No se pudo renombrar {name}: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renames_without_overwriting() {
+        let root = std::env::temp_dir().join(format!("planner-rename-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join(".planner").join("notas")).unwrap();
+        let project = root.to_string_lossy().to_string();
+        let call = |from: &str, to: &str| rename_doc(project.clone(), "notas".into(), from.into(), to.into());
+        write_doc(project.clone(), "notas".into(), "a.md".into(), "uno".into()).unwrap();
+        write_doc(project.clone(), "notas".into(), "b.md".into(), "dos".into()).unwrap();
+
+        assert!(call("a.md", "b.md").is_err());
+        assert!(call("a.md", "..\\fuera.md").is_err());
+        call("a.md", "c.md").unwrap();
+        assert_eq!(read_doc(project.clone(), "notas".into(), "c.md".into()).unwrap(), "uno");
+        assert!(call("a.md", "d.md").is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn validates_folder_and_name() {

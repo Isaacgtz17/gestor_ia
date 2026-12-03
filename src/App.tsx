@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import ProjectTabs from "./components/ProjectTabs";
@@ -9,6 +10,7 @@ import Sidebar from "./components/Sidebar";
 import TerminalDock from "./components/terminal/TerminalDock";
 import WeekView from "./components/WeekView";
 import { TerminalsProvider, useTerminals } from "./lib/terminals";
+import { playWaitSound, type ClaudeStateEvent } from "./lib/extras";
 import { loadConfig, saveConfig, type AppConfig } from "./lib/config";
 import {
   addManualProject,
@@ -101,6 +103,18 @@ function AppShell() {
   useEffect(() => {
     if (loaded) localStorage.setItem(LAST_PROJECT_KEY, activePath ?? "");
   }, [loaded, activePath]);
+
+  // Sonido opcional (Ajustes) cuando un agente pasa a esperar respuesta.
+  const waitSound = config?.waitSound === true;
+  useEffect(() => {
+    if (!waitSound) return;
+    const stop = listen<ClaudeStateEvent>("claude-state", (event) => {
+      if (event.payload.state === "waiting") playWaitSound();
+    });
+    return () => {
+      stop.then((off) => off());
+    };
+  }, [waitSound]);
 
   /** Actualiza la configuración en memoria y la persiste en disco. */
   function updateConfig(next: AppConfig) {

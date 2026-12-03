@@ -14,6 +14,7 @@ import { getProjectInfo } from "../../lib/projects";
 import { useTerminals } from "../../lib/terminals";
 import { button, buttonDanger, buttonPrimary, input } from "../../lib/ui";
 import DocEditor from "./DocEditor";
+import RenameDoc from "./RenameDoc";
 import PlannerInit from "../PlannerInit";
 
 /** Una nota: su archivo y la carpeta donde vive (las nuevas, siempre en `notas`). */
@@ -188,6 +189,17 @@ export default function DocsTab({ projectPath }: { projectPath: string }) {
                 >
                   ▦ Como panel
                 </button>
+                <RenameDoc
+                  projectPath={projectPath}
+                  folder={selected.folder}
+                  name={selected.name}
+                  existing={notes.filter((n) => n.folder === selected.folder).map((n) => n.name)}
+                  onRenamed={(name) => {
+                    setSelected({ folder: selected.folder, name });
+                    reload();
+                  }}
+                  onError={setError}
+                />
                 {confirmDelete ? (
                   <button className={buttonDanger} onClick={handleDelete}>
                     ¿Seguro? Borrar

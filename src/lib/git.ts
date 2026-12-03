@@ -80,3 +80,8 @@ export function gitPullRequests(projectPath: string): Promise<PullRequests> {
 export function gitCommitFiles(projectPath: string, hash: string): Promise<string[]> {
   return invoke("git_commit_files", { projectPath, hash });
 }
+
+/** Abre una dirección `https://` en el navegador del sistema. */
+export function openInBrowser(url: string): Promise<void> {
+  return invoke("open_in_browser", { url });
+}

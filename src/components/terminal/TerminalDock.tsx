@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { isolatedAgentOptions, MERGE_REQUEST } from "../../lib/claude";
+import {
+  agentWorktreePending,
+  isolatedAgentOptions,
+  MERGE_REQUEST,
+  removeAgentWorktree,
+} from "../../lib/claude";
 import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
@@ -109,6 +114,29 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
   const [menu, setMenu] = useState<AddMenu | null>(null);
   const [creating, setCreating] = useState<(Target & { folder: DocFolder }) | null>(null);
   const [picking, setPicking] = useState<Target | null>(null);
+  /** Limpieza de un agente aislado que espera confirmación o que falló. */
+  const [cleaning, setCleaning] = useState<{ pane: TerminalTab; pending: string[]; error?: string } | null>(null);
+
+  /** Cierra el agente y borra su copia y su rama. Windows no deja borrar mientras el proceso vive. */
+  function cleanIsolated(pane: TerminalTab) {
+    if (!pane.projectPath || !pane.worktree) return;
+    const { projectPath, worktree } = pane;
+    closeTerminal(pane.id);
+    setCleaning(null);
+    window.setTimeout(() => {
+      removeAgentWorktree(projectPath, worktree).catch((e) =>
+        setCleaning({ pane, pending: [], error: String(e) }),
+      );
+    }, 2000);
+  }
+
+  /** "Cerrar y limpiar": si se perdería trabajo, pregunta antes. */
+  function askCleanIsolated(pane: TerminalTab) {
+    if (!pane.projectPath || !pane.worktree) return;
+    agentWorktreePending(pane.projectPath, pane.worktree)
+      .then((pending) => (pending.length === 0 ? cleanIsolated(pane) : setCleaning({ pane, pending })))
+      .catch((e) => setCleaning({ pane, pending: [], error: String(e) }));
+  }
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const dividerDrag = useRef<DividerRect | null>(null);
@@ -562,6 +590,15 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               ⇣ Traer sus cambios al proyecto
             </button>
           )}
+          {menu.pane?.worktree && (
+            <button
+              title="Cierra el agente y borra su copia y su rama. Si tiene trabajo sin traer, pregunta antes."
+              className="block w-full px-3 py-1 text-left text-xs text-stone-200 hover:bg-red-700 hover:text-white"
+              onClick={() => askCleanIsolated(menu.pane!)}
+            >
+              ⌫ Cerrar y limpiar su copia
+            </button>
+          )}
           {menu.pane && (
             <>
               <div className="my-1 border-t border-stone-700" />
@@ -573,6 +610,38 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {cleaning && (
+        <div className="fixed top-1/3 left-1/2 z-40 w-96 -translate-x-1/2 border border-red-600 bg-stone-900 p-3 text-xs text-stone-200 shadow-lg">
+          <p className="mb-2 font-bold uppercase tracking-widest text-red-500">Limpiar {cleaning.pane.title}</p>
+          {cleaning.error ? (
+            <p className="mb-3 break-words">{cleaning.error}</p>
+          ) : (
+            <>
+              <p className="mb-1">Esto se pierde para siempre:</p>
+              {cleaning.pending.map((line) => (
+                <p key={line} className="text-amber-500">
+                  · {line}
+                </p>
+              ))}
+              <p className="mt-2 mb-3 text-stone-400">Para conservarlo: antes, «Traer sus cambios al proyecto».</p>
+            </>
+          )}
+          <div className="flex justify-end gap-2">
+            {!cleaning.error && (
+              <button
+                className="border border-red-600 px-2 py-0.5 text-red-500 hover:bg-red-700 hover:text-white"
+                onClick={() => cleanIsolated(cleaning.pane)}
+              >
+                Borrar de todos modos
+              </button>
+            )}
+            <button className="border border-stone-600 px-2 py-0.5 hover:bg-stone-800" onClick={() => setCleaning(null)}>
+              {cleaning.error ? "Cerrar" : "Cancelar"}
+            </button>
+          </div>
         </div>
       )}
 

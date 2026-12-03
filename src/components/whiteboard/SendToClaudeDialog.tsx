@@ -52,7 +52,6 @@ export default function SendToClaudeDialog({ projectPath, defaultTitle, flow, us
           projectPath,
           sessionId,
           args: ["--session-id", sessionId, prompt],
-          maximize: true,
         });
       } else {
         const terminal = openSessions.find((t) => t.id === target);

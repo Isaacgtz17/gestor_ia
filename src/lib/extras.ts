@@ -132,3 +132,24 @@ export function quickCaptureError(): Promise<string | null> {
 export function hideCapture(): Promise<void> {
   return invoke("hide_capture");
 }
+
+/** Dos tonos cortos: un agente espera respuesta. Se genera aquí, sin archivo de sonido. */
+export function playWaitSound() {
+  try {
+    const audio = new AudioContext();
+    [660, 880].forEach((frequency, i) => {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      const start = audio.currentTime + i * 0.14;
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0.08, start);
+      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 0.13);
+    });
+    window.setTimeout(() => audio.close().catch(() => {}), 800);
+  } catch {
+    // Sin salida de audio: no pasa nada.
+  }
+}

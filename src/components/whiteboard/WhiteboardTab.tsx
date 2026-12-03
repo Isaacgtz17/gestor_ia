@@ -5,6 +5,7 @@ import { useTerminals } from "../../lib/terminals";
 import { button, buttonDanger, buttonPrimary, input } from "../../lib/ui";
 import BoardPanel from "./BoardPanel";
 import PlannerInit from "../PlannerInit";
+import RenameDoc from "../docs/RenameDoc";
 
 /** Pestaña Pizarrón: lista de pizarrones a la izquierda y lienzo de Excalidraw a la derecha. */
 export default function WhiteboardTab({ projectPath }: { projectPath: string }) {
@@ -65,7 +66,6 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
       projectPath,
       doc: { folder: "pizarron", name: selected },
       reuseKey: `doc:${projectPath}:pizarron:${selected}`,
-      maximize: true,
     });
     // El mismo pizarrón no puede estar abierto dos veces: se pisarían al guardar.
     setSelected(null);
@@ -138,6 +138,17 @@ export default function WhiteboardTab({ projectPath }: { projectPath: string }) 
                 <button className={button} title="Abre este pizarrón como panel del escritorio" onClick={openAsPane}>
                   ▦ Como panel
                 </button>
+                <RenameDoc
+                  projectPath={projectPath}
+                  folder="pizarron"
+                  name={selected}
+                  existing={boards.map((b) => b.name)}
+                  onRenamed={(name) => {
+                    setSelected(name);
+                    reload();
+                  }}
+                  onError={setError}
+                />
                 {confirmDelete ? (
                   <button className={buttonDanger} onClick={handleDelete}>
                     ¿Seguro? Borrar

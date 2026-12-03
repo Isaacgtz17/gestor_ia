@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AiMode, AppConfig, ReportsConfig } from "../lib/config";
-import { openCapture, quickCaptureError, setQuickCaptureShortcut } from "../lib/extras";
+import { openCapture, quickCaptureError, setQuickCaptureShortcut, playWaitSound } from "../lib/extras";
 import { button, buttonPrimary, input, label } from "../lib/ui";
 import { isTabHidden, orderedTabs, setTabHidden } from "../lib/views";
 
@@ -189,6 +189,25 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
             </span>
           )}
         </p>
+      </section>
+
+      <section className={panel}>
+        <h2 className={sectionTitle}>Avisos</h2>
+        <label className={option}>
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-orange-700"
+            checked={config.waitSound === true}
+            onChange={(e) => {
+              if (e.target.checked) playWaitSound();
+              onChange({ ...config, waitSound: e.target.checked });
+            }}
+          />
+          <span>
+            <span className="block text-sm">Sonido cuando un agente te espera</span>
+            <span className="block text-xs text-stone-500">Dos tonos cortos. Al marcarlo suena una vez de prueba.</span>
+          </span>
+        </label>
       </section>
 
       <section className={panel}>

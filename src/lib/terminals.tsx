@@ -44,8 +44,6 @@ export interface OpenTerminalOptions {
    * `<proyecto>/.claude/worktrees/<nombre>`, en la rama `worktree-<nombre>`, sin tocar el proyecto.
    */
   worktree?: string;
-  /** Sin efecto: abrir un panel siempre lleva al escritorio. Se conserva por compatibilidad. */
-  maximize?: boolean;
 }
 
 export interface TerminalTab extends OpenTerminalOptions {
