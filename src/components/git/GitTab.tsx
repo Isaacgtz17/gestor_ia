@@ -32,6 +32,8 @@ const QUICK_COMMANDS: { label: string; text: string; title: string }[] = [
   { label: "push", text: "git push", title: "Subir tus commits al remoto" },
 ];
 
+const TERMINAL_KEY = "brakt.gitTerminal";
+
 /** Nombre de rama entre comillas de PowerShell, por si trae caracteres raros. */
 function quoted(name: string): string {
   return `'${name.replace(/'/g, "''")}'`;
@@ -77,11 +79,23 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
     [projectPath],
   );
   const terminalBox = useRef<HTMLDivElement>(null);
+  // La terminal se puede cerrar para dejarle todo el ancho al resumen; se recuerda la elección.
+  const [showTerminal, setShowTerminal] = useState(() => localStorage.getItem(TERMINAL_KEY) !== "0");
+  function toggleTerminal() {
+    localStorage.setItem(TERMINAL_KEY, showTerminal ? "0" : "1");
+    setShowTerminal(!showTerminal);
+  }
 
   /** Deja un comando escrito en la terminal y le pasa el teclado: se envía con Enter. */
   function prepare(text: string) {
-    typeInTerminal(terminal.id, text);
-    terminalBox.current?.querySelector("textarea")?.focus();
+    const write = () => {
+      typeInTerminal(terminal.id, text);
+      terminalBox.current?.querySelector("textarea")?.focus();
+    };
+    if (showTerminal) return write();
+    // Cerrada: se abre y se espera a que su proceso arranque antes de escribir.
+    toggleTerminal();
+    window.setTimeout(write, 1500);
   }
   /** Commit desplegado y los archivos que tocó (`null` mientras se leen). */
   const [openCommit, setOpenCommit] = useState<{ hash: string; files: string[] | null } | null>(null);
@@ -146,7 +160,16 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
 
   return (
     <div className="flex h-full flex-col text-stone-800 lg:flex-row dark:text-stone-200">
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:flex-[3]">
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-4 lg:flex-[3]">
+        {!showTerminal && (
+          <button
+            title="Abrir la terminal de git"
+            className="absolute top-3 right-4 px-1.5 text-[11px] text-stone-500 hover:bg-orange-700 hover:text-white"
+            onClick={toggleTerminal}
+          >
+            › terminal
+          </button>
+        )}
       {risky && (
         <section className="mb-5 border border-red-600 px-3 py-2 text-xs">
           <h2 className="mb-1 font-bold uppercase tracking-widest text-red-600">! Cuidado</h2>
@@ -321,6 +344,7 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
       </Section>
       </div>
 
+      {showTerminal && (
       <div className="flex h-72 shrink-0 flex-col border-t border-stone-300 lg:h-auto lg:min-w-0 lg:flex-[2] lg:border-t-0 lg:border-l dark:border-stone-700">
         <div className="flex flex-wrap items-center gap-x-1 border-b border-stone-300 px-2 py-1 text-[11px] dark:border-stone-700">
           <span className="pr-1 uppercase tracking-widest text-stone-500" title="Cada botón escribe el comando; tú pulsas Enter">
@@ -336,6 +360,13 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
               {command.label}
             </button>
           ))}
+          <button
+            title="Cerrar la terminal (lo que haya en ella se pierde)"
+            className="ml-auto px-1.5 py-0.5 text-stone-500 hover:bg-red-700 hover:text-white"
+            onClick={toggleTerminal}
+          >
+            ×
+          </button>
         </div>
         <div
           ref={terminalBox}
@@ -351,6 +382,7 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
           <TerminalView key={terminal.id} terminal={terminal} visible focused={false} />
         </div>
       </div>
+      )}
     </div>
   );
 }
