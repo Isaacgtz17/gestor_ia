@@ -143,10 +143,14 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
   }, [visible, focused]);
 
   return (
+    // El margen va en el contenedor de fuera: xterm mide el alto del de dentro para calcular
+    // cuántos renglones caben. Si el margen estuviera en el mismo, sobraría un renglón y la
+    // última línea quedaría tapada por el panel de abajo.
     <div
-      ref={containerRef}
-      className="absolute inset-0 px-1 pt-1"
+      className="absolute inset-0 px-1 pt-1 pb-1.5"
       style={{ display: visible ? "block" : "none", background: THEME.background }}
-    />
+    >
+      <div ref={containerRef} className="h-full w-full overflow-hidden" />
+    </div>
   );
 }
