@@ -5,7 +5,7 @@ import ProgressView from "./components/ProgressView";
 import ProjectTabs from "./components/ProjectTabs";
 import Sidebar from "./components/Sidebar";
 import TerminalDock from "./components/terminal/TerminalDock";
-import { TerminalsProvider } from "./lib/terminals";
+import { TerminalsProvider, useTerminals } from "./lib/terminals";
 import { loadConfig, saveConfig, type AppConfig } from "./lib/config";
 import {
   addManualProject,
@@ -18,6 +18,17 @@ import { applyTheme } from "./lib/theme";
 import { GLOBAL_VIEWS, type ActiveView } from "./lib/views";
 
 export default function App() {
+  return (
+    <TerminalsProvider>
+      <AppShell />
+    </TerminalsProvider>
+  );
+}
+
+function AppShell() {
+  const { terminals, maximized, setMaximized } = useTerminals();
+  // Con las terminales maximizadas el contenido se reduce a una barra compacta.
+  const compact = maximized && terminals.length > 0;
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<ActiveView>({ kind: "global", id: "week" });
@@ -93,13 +104,16 @@ export default function App() {
     active.kind === "global" ? GLOBAL_VIEWS.find((v) => v.id === active.id) : undefined;
 
   return (
-    <TerminalsProvider>
     <div className="flex h-full bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
       <Sidebar
         projects={config.projects}
         active={active}
         theme={config.theme}
-        onSelect={setActive}
+        onSelect={(view) => {
+          setActive(view);
+          // Las vistas globales no tienen barra compacta: se restaura para poder verlas.
+          if (view.kind === "global") setMaximized(false);
+        }}
         onToggleTheme={toggleTheme}
         onAddFolder={addFolder}
         onSetHidden={setHidden}
@@ -112,11 +126,16 @@ export default function App() {
             <button onClick={() => setError(null)}>×</button>
           </div>
         )}
-        <div className="min-h-0 flex-1">
+        <div className={compact ? "shrink-0" : "min-h-0 flex-1"}>
           {activeProject ? (
             // "key" reinicia la pestaña activa al cambiar de proyecto.
-            <ProjectTabs key={activeProject.path} project={activeProject} />
-          ) : activeGlobal?.id === "progress" ? (
+            <ProjectTabs
+              key={activeProject.path}
+              project={activeProject}
+              compact={compact}
+              onRestore={() => setMaximized(false)}
+            />
+          ) : compact ? null : activeGlobal?.id === "progress" ? (
             <ProgressView
               projects={config.projects.filter((p) => !p.hidden)}
               onOpenProject={(path) => setActive({ kind: "project", path })}
@@ -128,6 +147,5 @@ export default function App() {
         <TerminalDock projectPath={activeProject?.path ?? null} projectName={activeProject?.name ?? null} />
       </main>
     </div>
-    </TerminalsProvider>
   );
 }

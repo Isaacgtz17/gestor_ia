@@ -77,5 +77,6 @@ export async function startTaskSession(
     projectPath,
     sessionId,
     args: ["--session-id", sessionId, prompt],
+    maximize: true,
   });
 }

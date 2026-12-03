@@ -14,6 +14,8 @@ export interface OpenTerminalOptions {
   args?: string[];
   /** Sesión de Claude asociada: si ya hay una terminal con ella, se reutiliza. */
   sessionId?: string;
+  /** Abrir con el panel de terminales maximizado. */
+  maximize?: boolean;
 }
 
 export interface TerminalTab extends OpenTerminalOptions {
@@ -33,9 +35,12 @@ interface TerminalsState {
   /** Acomodo de los paneles en el mosaico. */
   layout: LayoutNode | null;
   activeId: string | null;
+  /** El panel de terminales ocupa toda el área de trabajo. */
+  maximized: boolean;
 }
 
 interface TerminalsContextValue extends TerminalsState {
+  setMaximized: (maximized: boolean) => void;
   openTerminal: (options: OpenTerminalOptions, placement?: Placement) => void;
   closeTerminal: (id: string) => void;
   setActiveId: (id: string) => void;
@@ -48,7 +53,12 @@ let nextTerminalNumber = 1;
 
 /** Estado global de las terminales: viven en la app, no en una pestaña, para no perderse al navegar. */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<TerminalsState>({ terminals: [], layout: null, activeId: null });
+  const [state, setState] = useState<TerminalsState>({
+    terminals: [],
+    layout: null,
+    activeId: null,
+    maximized: false,
+  });
 
   const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
     const id = `term-${nextTerminalNumber++}`;
@@ -56,8 +66,10 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
       const existing = options.sessionId
         ? prev.terminals.find((t) => t.sessionId === options.sessionId)
         : undefined;
-      if (existing) return { ...prev, activeId: existing.id };
+      const maximized = prev.maximized || !!options.maximize;
+      if (existing) return { ...prev, activeId: existing.id, maximized };
       return {
+        maximized,
         terminals: [...prev.terminals, { ...options, id }],
         layout: insertLeaf(
           prev.layout,
@@ -74,6 +86,8 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       const terminals = prev.terminals.filter((t) => t.id !== id);
       return {
+        // Sin terminales no tiene sentido seguir maximizado.
+        maximized: prev.maximized && terminals.length > 0,
         terminals,
         layout: removeLeaf(prev.layout, id),
         activeId: prev.activeId === id ? (terminals[terminals.length - 1]?.id ?? null) : prev.activeId,
@@ -89,9 +103,13 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, layout: setRatio(prev.layout, splitId, ratio) }));
   }, []);
 
+  const setMaximized = useCallback((maximized: boolean) => {
+    setState((prev) => (prev.maximized === maximized ? prev : { ...prev, maximized }));
+  }, []);
+
   const value = useMemo(
-    () => ({ ...state, openTerminal, closeTerminal, setActiveId, resizeSplit }),
-    [state, openTerminal, closeTerminal, setActiveId, resizeSplit],
+    () => ({ ...state, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized }),
+    [state, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized],
   );
   return <TerminalsContext.Provider value={value}>{children}</TerminalsContext.Provider>;
 }

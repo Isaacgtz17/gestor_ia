@@ -52,15 +52,23 @@ interface ContextMenu {
  * aunque el panel esté plegado o se cambie de proyecto.
  */
 export default function TerminalDock({ projectPath, projectName }: Props) {
-  const { terminals, layout, activeId, openTerminal, closeTerminal, setActiveId, resizeSplit } =
-    useTerminals();
+  const {
+    terminals,
+    layout,
+    activeId,
+    maximized,
+    openTerminal,
+    closeTerminal,
+    setActiveId,
+    resizeSplit,
+    setMaximized,
+  } = useTerminals();
   const [height, setHeight] = useState(() => {
     const saved = Number(readStored(HEIGHT_KEY));
     return saved >= MIN_HEIGHT ? saved : 320;
   });
   const [mode, setMode] = useState<DockMode>(() => (readStored(MODE_KEY) === "tabs" ? "tabs" : "mosaic"));
   const [collapsed, setCollapsed] = useState(false);
-  const [maximized, setMaximized] = useState(false);
   const [menu, setMenu] = useState<ContextMenu | null>(null);
 
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -75,11 +83,6 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
   useEffect(() => {
     if (activeId) setCollapsed(false);
   }, [activeId, terminals.length]);
-
-  // Sin terminales no tiene sentido seguir maximizado.
-  useEffect(() => {
-    if (terminals.length === 0) setMaximized(false);
-  }, [terminals.length]);
 
   // El menú contextual se cierra con cualquier clic o con Escape.
   useEffect(() => {
@@ -171,7 +174,7 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
   return (
     <div
       className={`flex flex-col border-t border-stone-700 bg-stone-900 text-stone-200 ${
-        maximized && showBody ? "absolute inset-0 z-10" : "shrink-0"
+        maximized && showBody ? "min-h-0 flex-1" : "shrink-0"
       }`}
     >
       {showBody && !maximized && (
@@ -248,13 +251,21 @@ export default function TerminalDock({ projectPath, projectName }: Props) {
               className={barButton}
               title={maximized ? "Restaurar tamaño" : "Maximizar"}
               onClick={() => {
-                setMaximized((v) => !v);
+                setMaximized(!maximized);
                 setCollapsed(false);
               }}
             >
               {maximized ? "❐" : "□"}
             </button>
-            <button className={barButton} title="Plegar o desplegar" onClick={() => setCollapsed((v) => !v)}>
+            <button
+              className={barButton}
+              title="Plegar o desplegar"
+              onClick={() => {
+                // Plegar también quita el maximizado, para que vuelva a verse el contenido.
+                if (!collapsed) setMaximized(false);
+                setCollapsed((v) => !v);
+              }}
+            >
               {collapsed ? "▲" : "▼"}
             </button>
           </>
