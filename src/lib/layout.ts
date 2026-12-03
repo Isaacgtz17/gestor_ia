@@ -39,7 +39,48 @@ export interface DividerRect {
 }
 
 const MIN_RATIO = 0.1;
-let nextSplitNumber = 1;
+
+/** Id único. No se usa un contador porque se reiniciaría al recargar el código y repetiría ids. */
+export function uniqueId(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** Ids de los paneles que hay en el árbol, en orden. */
+function leafIds(node: LayoutNode | null): string[] {
+  if (!node) return [];
+  return node.type === "leaf" ? [node.id] : [...leafIds(node.first), ...leafIds(node.second)];
+}
+
+/**
+ * Deja el árbol coherente con la lista real de paneles: quita los huecos de paneles
+ * que ya no existen (o repetidos) y agrega los que falten. Así el mosaico nunca
+ * muestra espacios vacíos ni paneles encimados.
+ */
+export function reconcileLayout(root: LayoutNode | null, paneIds: string[]): LayoutNode | null {
+  const wanted = new Set(paneIds);
+  const seen = new Set<string>();
+  const prune = (node: LayoutNode): LayoutNode | null => {
+    if (node.type === "leaf") {
+      if (!wanted.has(node.id) || seen.has(node.id)) return null;
+      seen.add(node.id);
+      return node;
+    }
+    const first = prune(node.first);
+    const second = prune(node.second);
+    if (!first) return second;
+    if (!second) return first;
+    return { ...node, first, second };
+  };
+  let result = root ? prune(root) : null;
+  for (const id of paneIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      result = insertLeaf(result, null, id, "row");
+    }
+  }
+  // Si nada cambió se devuelve el mismo árbol, para no provocar renders de más.
+  return leafIds(result).join() === leafIds(root).join() ? root : result;
+}
 
 function hasLeaf(node: LayoutNode, id: string): boolean {
   return node.type === "leaf" ? node.id === id : hasLeaf(node.first, id) || hasLeaf(node.second, id);
@@ -59,7 +100,7 @@ export function insertLeaf(
   if (!root) return leaf;
   const split = (node: LayoutNode): LayoutNode => ({
     type: "split",
-    id: `split-${nextSplitNumber++}`,
+    id: uniqueId("split"),
     direction,
     ratio: 0.5,
     first: node,

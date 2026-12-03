@@ -1,7 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { DocFolder } from "./docs";
-import { insertLeaf, removeLeaf, setRatio, type LayoutNode, type SplitDirection } from "./layout";
+import {
+  insertLeaf,
+  reconcileLayout,
+  removeLeaf,
+  setRatio,
+  uniqueId,
+  type LayoutNode,
+  type SplitDirection,
+} from "./layout";
 
 /** "claude" = sesión de Claude Code; "shell" = PowerShell normal (comandos, ssh, git…). */
 export type TerminalKind = "claude" | "shell";
@@ -59,8 +67,6 @@ interface TerminalsContextValue extends TerminalsState {
 
 const TerminalsContext = createContext<TerminalsContextValue | null>(null);
 
-let nextTerminalNumber = 1;
-
 /** Estado global de las terminales: viven en la app, no en una pestaña, para no perderse al navegar. */
 export function TerminalsProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<TerminalsState>({
@@ -72,7 +78,7 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
   });
 
   const openTerminal = useCallback((options: OpenTerminalOptions, placement?: Placement) => {
-    const id = `term-${nextTerminalNumber++}`;
+    const id = uniqueId("pane");
     setState((prev) => {
       const existing = prev.terminals.find(
         (t) =>
@@ -120,10 +126,14 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
     setState((prev) => (prev.maximized === maximized ? prev : { ...prev, maximized }));
   }, []);
 
-  const value = useMemo(
-    () => ({ ...state, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized }),
-    [state, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized],
-  );
+  const value = useMemo(() => {
+    // Red de seguridad: paneles con id repetido se descartan y el mosaico se ajusta a los que hay.
+    const terminals = state.terminals.filter(
+      (t, index, list) => list.findIndex((other) => other.id === t.id) === index,
+    );
+    const layout = reconcileLayout(state.layout, terminals.map((t) => t.id));
+    return { ...state, terminals, layout, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized };
+  }, [state, openTerminal, closeTerminal, setActiveId, resizeSplit, setMaximized]);
   return <TerminalsContext.Provider value={value}>{children}</TerminalsContext.Provider>;
 }
 
