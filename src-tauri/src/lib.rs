@@ -43,6 +43,11 @@ fn register_quick_capture(app: &tauri::AppHandle) {
 
 pub fn run() {
     tauri::Builder::default()
+        // Una sola copia de la app: abrirla otra vez trae al frente la que ya corre
+        // (útil cuando está escondida en la bandeja). Debe registrarse antes que los demás plugins.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -59,24 +64,37 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Cerrar una ventana solo la oculta: la app sigue en la bandeja (terminales,
-            // cronómetro y reportes siguen funcionando). Se sale con "Salir" en la bandeja.
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            // La captura rápida nunca se destruye: solo se esconde hasta el siguiente atajo.
+            if window.label() != "main" {
                 api.prevent_close();
                 let _ = window.hide();
-                if window.label() == "main" {
-                    // Avisar una sola vez por ejecución, para que no parezca que la app se cerró.
-                    static NOTIFIED: std::sync::Once = std::sync::Once::new();
-                    let app = window.app_handle().clone();
-                    NOTIFIED.call_once(|| {
-                        alerts::notify(
-                            &app,
-                            "Planner sigue abierto",
-                            "Está en la bandeja del sistema. Para cerrarlo del todo: clic derecho en el ícono → Salir.",
-                        );
-                    });
-                }
+                return;
             }
+            let close_to_tray = config::load_config()
+                .map(|c| c.close_to_tray)
+                .unwrap_or(false);
+            if !close_to_tray {
+                // Comportamiento normal: la X cierra la app entera. Hay que salir de forma
+                // explícita porque la ventana oculta de captura la mantendría viva.
+                window.app_handle().exit(0);
+                return;
+            }
+            // Opción "esconder en la bandeja": la app sigue corriendo (terminales, cronómetro, reportes).
+            api.prevent_close();
+            let _ = window.hide();
+            // Avisar una sola vez por ejecución, para que no parezca que la app se cerró.
+            static NOTIFIED: std::sync::Once = std::sync::Once::new();
+            let app = window.app_handle().clone();
+            NOTIFIED.call_once(|| {
+                alerts::notify(
+                    &app,
+                    "Planner sigue abierto",
+                    "Está en la bandeja, junto al reloj. Clic en el ícono para abrirlo; clic derecho → Salir para cerrarlo.",
+                );
+            });
         })
         .invoke_handler(tauri::generate_handler![
             config::load_config,

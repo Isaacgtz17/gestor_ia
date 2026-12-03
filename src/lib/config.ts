@@ -37,6 +37,8 @@ export interface AppConfig {
   theme: Theme;
   reports: ReportsConfig;
   shortcuts: ShortcutsConfig;
+  /** Al cerrar la ventana: `true` la esconde en la bandeja; `false` cierra la app. */
+  closeToTray: boolean;
   // Campos que esta versión no conoce se conservan tal cual al guardar.
   [extra: string]: unknown;
 }

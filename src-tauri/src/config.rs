@@ -83,6 +83,10 @@ pub struct AppConfig {
     pub theme: String,
     pub reports: ReportsConfig,
     pub shortcuts: ShortcutsConfig,
+    /// Al cerrar la ventana: `true` la esconde en la bandeja (la app sigue corriendo);
+    /// `false` cierra la app, como cualquier programa.
+    #[serde(rename = "closeToTray")]
+    pub close_to_tray: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -94,6 +98,7 @@ impl Default for AppConfig {
             theme: "dark".into(),
             reports: ReportsConfig::default(),
             shortcuts: ShortcutsConfig::default(),
+            close_to_tray: false,
             extra: Map::new(),
         }
     }

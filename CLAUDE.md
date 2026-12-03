@@ -1,0 +1,96 @@
+# Planner — contexto para Claude Code
+
+App de escritorio para uso personal (Windows 10/11): planificador de proyectos integrado con
+Claude Code. Tauri 2 (Rust) + React 19 + TypeScript + Vite + Tailwind 4.
+
+## Forma de trabajo acordada con el usuario
+
+- Interfaz y comentarios del código en **español**; identificadores en inglés.
+- Claridad sobre elegancia. Sin cuentas, sin servidor, sin base de datos.
+- Antes de un cambio grande, mostrar un plan corto de archivos. Si algo no está definido,
+  elegir la opción más simple y avisar.
+- Al terminar: decir qué se hizo, qué se verificó de verdad y qué no, y cómo probarlo.
+- Un commit por etapa o por cambio coherente, mensajes en español.
+- El usuario no es experto en la terminal: explicar los pasos sin dar nada por sabido.
+
+## Principio central
+
+Los datos de cada proyecto viven como archivos de texto en `<proyecto>/.planner/` (tareas en
+Markdown con frontmatter YAML, hitos y conversaciones en JSON, tiempo en JSONL, notas, diagramas,
+pizarrones, ideas, reportes). La app observa esa carpeta con `notify` y recarga en vivo. Lo global
+está en `%APPDATA%\planner\`. Las sesiones de Claude Code (`~/.claude/projects`) **solo se leen**.
+
+Reglas que se mantienen en todo el código:
+
+- Escritura atómica (`config::write_atomic`: temporal + renombrar).
+- Lectores tolerantes: un archivo o línea mala no rompe la lista; los campos desconocidos se
+  conservan al guardar (`#[serde(flatten)] extra`).
+- Nombres de archivo que vienen del frontend se validan para no salir de su carpeta.
+
+## Mapa del código
+
+`src-tauri/src/` (backend, un módulo por tema):
+
+| Módulo | Qué hace |
+| --- | --- |
+| `config.rs` | `config.json` global y `write_atomic` |
+| `claude_projects.rs` | Detecta proyectos en `~/.claude/projects` (decodifica la ruta) |
+| `project.rs` | Estado e inicialización de `.planner/` |
+| `tasks.rs`, `milestones.rs` | Tareas (con validación de ciclos) e hitos |
+| `sessions.rs` | Lee sesiones JSONL; título, conteo y **ratos de actividad** (tiempo automático) |
+| `conversations.rs` | Metadatos propios de sesiones (`conversaciones.json`) |
+| `pty.rs` | Terminales con portable-pty (Claude y PowerShell) |
+| `docs.rs` | Notas, diagramas, ideas y pizarrones |
+| `time.rs` | Registros de tiempo y cronómetro único |
+| `overview.rs` | Lecturas de varios proyectos para vistas globales |
+| `reports.rs` | Reportes diario/semanal, programador y resumen con `claude -p` en modo mínimo |
+| `search.rs` | Índice para Ctrl+K |
+| `claude_md.rs`, `hooks.rs` | Sección en CLAUDE.md y avisos de estado mediante hooks |
+| `tray.rs`, `alerts.rs` | Bandeja, ventanas y notificaciones |
+| `watcher.rs` | Observa `.planner/` del proyecto activo |
+
+`src/` (frontend): `lib/` tiene tipos y llamadas `invoke` por tema, más `layout.ts` (árbol del
+mosaico) y `terminals.tsx` (estado global de paneles). `components/` sigue las pestañas:
+`tasks/`, `timeline/`, `claude/`, `docs/`, `whiteboard/`, `time/`, `terminal/` (escritorio de
+paneles), y las vistas globales `WeekView`, `ProgressView`, `ReportsView`, `SettingsView`.
+
+## Detalles que no son obvios
+
+- **Paneles**: todos son hijos directos de un contenedor y se colocan con posiciones absolutas
+  calculadas del árbol (`computeLayout`). No anidar componentes por panel: reubicar un panel en
+  el árbol de React reiniciaría su terminal.
+- **Escritorio vs pestañas**: son vistas exclusivas. Fuera del escritorio el `TerminalDock` se
+  oculta con CSS pero sigue montado para no matar las terminales.
+- **Ids de paneles** aleatorios (`uniqueId`), no contadores: la recarga en caliente reiniciaba
+  los contadores y producía ids repetidos.
+- **`claude -p` para reportes** se llama con `--restricted --strict-mcp-config --tools ""
+  --no-session-persistence --system-prompt …` para que cueste cientos de tokens y no cargue los
+  plugins ni hooks del usuario.
+- **Prueba de PTY real**: no funciona dentro de `cargo test` (sin consola); no reintroducirla.
+- Tras cambiar código Rust, `tauri dev` reinicia la app y **las terminales abiertas se cierran**
+  (las sesiones de Claude se reanudan con "Abrir").
+
+## Comandos
+
+```powershell
+npm install
+npm run tauri dev            # desarrollo
+npm run build                # tipos + bundle del frontend
+cd src-tauri; cargo test     # pruebas del backend
+npm run tauri build          # instaladores .msi y .exe (ver README)
+```
+
+## Estado
+
+Hechas las etapas 0 a 7 del plan original, salvo el instalador, que el usuario pidió posponer
+hasta probar bien la app. Casi todo lo visual está **sin verificar por Claude**: se validó con
+pruebas de Rust, compilación de tipos y capturas del usuario.
+
+Pendientes conocidos:
+
+- Generar y probar el instalador (`npm run tauri build`); el primer intento se interrumpió.
+- Probar a mano la Etapa 7: bandeja, captura rápida (Ctrl+Alt+Espacio), Ctrl+K, CLAUDE.md, avisos.
+- Idea abierta: abrir también Tareas o Timeline como panel dentro del escritorio.
+- No hay "renombrar" para notas, diagramas ni pizarrones.
+- `npm audit` reporta vulnerabilidades en dependencias transitivas (Excalidraw, Mermaid); revisar
+  antes de distribuir.

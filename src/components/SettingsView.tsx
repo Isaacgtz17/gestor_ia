@@ -64,6 +64,43 @@ export default function SettingsView({ config, onChange }: Props) {
       <h1 className="text-base font-bold">Ajustes</h1>
 
       <section className={panel}>
+        <h2 className={sectionTitle}>Al cerrar la ventana (la X)</h2>
+        <label className={option}>
+          <input
+            type="radio"
+            name="closeToTray"
+            className="mt-0.5 accent-orange-700"
+            checked={!config.closeToTray}
+            onChange={() => onChange({ ...config, closeToTray: false })}
+          />
+          <span>
+            <span className="block text-sm">Cerrar la app</span>
+            <span className="block text-xs text-stone-500">
+              Como cualquier programa. Se cierran también las terminales abiertas; las sesiones de Claude se
+              pueden reanudar después desde la pestaña Claude.
+            </span>
+          </span>
+        </label>
+        <label className={option}>
+          <input
+            type="radio"
+            name="closeToTray"
+            className="mt-0.5 accent-orange-700"
+            checked={config.closeToTray}
+            onChange={() => onChange({ ...config, closeToTray: true })}
+          />
+          <span>
+            <span className="block text-sm">Esconderla en la bandeja y dejarla corriendo</span>
+            <span className="block text-xs text-stone-500">
+              Terminales, cronómetro y reportes automáticos siguen funcionando. Para volver a verla: clic en el
+              ícono con la P junto al reloj de Windows (puede estar tras la flechita ^), o abre Planner otra vez.
+              Para cerrarla del todo: clic derecho en ese ícono → Salir.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section className={panel}>
         <h2 className={sectionTitle}>Reportes automáticos</h2>
         <label className={option}>
           <input
