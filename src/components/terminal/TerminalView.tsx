@@ -1,10 +1,12 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
+import { SerializeAddon } from "@xterm/addon-serialize";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { listSessions } from "../../lib/claude";
 import { markAnswered } from "../../lib/extras";
+import { loadScreen, remembersScreen, saveScreen, SCREEN_LINES } from "../../lib/screens";
 import {
   ptyKill,
   ptyResize,
@@ -62,6 +64,22 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
     term.open(container);
     termRef.current = term;
 
+    // Una terminal PowerShell guarda lo que tiene en pantalla, para mostrarlo al reabrir la app.
+    // No hay aviso fiable de que la app se cierra, así que se guarda poco después de cada salida.
+    let saveTimer: number | undefined;
+    let screenSubscription: { dispose: () => void } | undefined;
+    if (terminal.kind === "shell" && remembersScreen(terminal.id)) {
+      const serializer = new SerializeAddon();
+      term.loadAddon(serializer);
+      screenSubscription = term.onWriteParsed(() => {
+        if (saveTimer !== undefined) return;
+        saveTimer = window.setTimeout(() => {
+          saveTimer = undefined;
+          saveScreen(terminal.id, serializer.serialize({ scrollback: SCREEN_LINES }));
+        }, 1500);
+      });
+    }
+
     // Id propio de este montaje, para no mezclar eventos con uno anterior.
     const ptyId = `${terminal.id}-${Date.now()}`;
     let disposed = false;
@@ -111,6 +129,18 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
             args = ["--resume", terminal.sessionId];
           }
           if (disposed) return;
+        }
+        // Terminal recordada: primero lo que tenía en pantalla; PowerShell arranca debajo, porque
+        // la consola de Windows empieza donde esté el cursor. Con un Claude dentro no hace falta:
+        // al reanudarse vuelve a pintar su conversación.
+        if (terminal.restored && terminal.kind === "shell" && !terminal.sessionId) {
+          const saved = loadScreen(terminal.id);
+          if (saved) {
+            await new Promise<void>((done) =>
+              term.write(`${saved}\r\n\x1b[90m── sesión anterior ──\x1b[0m\r\n`, done),
+            );
+            if (disposed) return;
+          }
         }
         await ptySpawn({
           id: ptyId,
@@ -163,6 +193,9 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       disposed = true;
       window.clearTimeout(startTimer);
       resizeObserver.disconnect();
+      // Aquí no se guarda la pantalla: si el panel se cerró, su copia ya se borró.
+      window.clearTimeout(saveTimer);
+      screenSubscription?.dispose();
       dataSubscription.dispose();
       unregisterSender();
       unlisteners.forEach((promise) => promise.then((stop) => stop()));

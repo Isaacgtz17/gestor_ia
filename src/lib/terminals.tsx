@@ -12,6 +12,7 @@ import {
   type LayoutNode,
   type SplitDirection,
 } from "./layout";
+import { dropScreen, pruneScreens } from "./screens";
 
 /** "claude" = sesión de Claude Code; "shell" = PowerShell normal (comandos, ssh, git…). */
 export type TerminalKind = "claude" | "shell";
@@ -75,7 +76,7 @@ export interface Placement {
   direction?: SplitDirection;
 }
 
-interface TerminalsState {
+export interface TerminalsState {
   /** Todos los paneles abiertos, de todos los escritorios. */
   terminals: TerminalTab[];
   /** Acomodo del mosaico de cada escritorio. */
@@ -123,7 +124,7 @@ const SAVED_DESKS_KEY = "brakt.desks";
 type SavedDesks = Pick<TerminalsState, "terminals" | "layouts" | "activeIds">;
 
 /** Lee los escritorios guardados. Si el contenido no sirve, se empieza de cero. */
-function loadSavedDesks(): SavedDesks {
+export function loadSavedDesks(): SavedDesks {
   const empty: SavedDesks = { terminals: [], layouts: {}, activeIds: {} };
   try {
     const saved = JSON.parse(localStorage.getItem(SAVED_DESKS_KEY) ?? "null");
@@ -133,13 +134,14 @@ function loadSavedDesks(): SavedDesks {
       // Los argumentos no se conservan: una sesión de Claude se reanuda por su id (ver TerminalView)
       // y así tampoco se repite el mensaje inicial con el que se creó.
       .map((t: TerminalTab) => ({ ...t, args: undefined, restored: true }));
+    pruneScreens(terminals.map((t) => t.id));
     return { terminals, layouts: saved.layouts ?? {}, activeIds: saved.activeIds ?? {} };
   } catch {
     return empty;
   }
 }
 
-function saveDesks(state: SavedDesks) {
+export function saveDesks(state: SavedDesks) {
   try {
     const terminals = state.terminals.map(({ restored: _restored, args: _args, ...pane }) => pane);
     localStorage.setItem(
@@ -152,7 +154,7 @@ function saveDesks(state: SavedDesks) {
 }
 
 /** Saca un panel del mosaico de su escritorio y lo coloca en otro. */
-function relocate(state: TerminalsState, pane: TerminalTab, desk: string, placement?: Placement): TerminalsState {
+export function relocate(state: TerminalsState, pane: TerminalTab, desk: string, placement?: Placement): TerminalsState {
   if (pane.desk === desk) return { ...state, activeIds: { ...state.activeIds, [desk]: pane.id } };
   const remaining = state.terminals.filter((t) => t.desk === pane.desk && t.id !== pane.id);
   return {
@@ -252,6 +254,7 @@ export function TerminalsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeTerminal = useCallback((id: string) => {
+    dropScreen(id);
     setState((prev) => {
       const pane = prev.terminals.find((t) => t.id === id);
       if (!pane) return prev;

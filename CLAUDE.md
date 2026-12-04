@@ -102,6 +102,12 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
 - **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no
   está en la lista de paneles: vive mientras la pestaña está abierta. Los botones y los clics en
   ramas usan `typeInTerminal`, que escribe el comando sin Enter: la app nunca ejecuta git sola.
+- **Pantalla de las terminales PowerShell**: `TerminalView` guarda lo que hay en pantalla
+  (`@xterm/addon-serialize`, últimos 1000 renglones) en el `localStorage` (`brakt.screen.<id>`,
+  ver `lib/screens.ts`) 1.5 s después de cada salida, porque no hay aviso fiable del cierre. Al
+  reabrir lo escribe antes de lanzar el proceso: ConPTY arranca donde esté el cursor
+  (`PSUEDOCONSOLE_INHERIT_CURSOR` en portable-pty), así PowerShell sigue debajo. No se restaura si
+  la terminal tenía un Claude dentro (él repinta su conversación) ni en la terminal de la pestaña Git.
 - **Agentes aislados** (⑂, Alt+A): `isolatedAgentOptions` abre `claude --worktree brakt-xxxx`.
   Claude Code crea la copia en `<proyecto>/.claude/worktrees/<nombre>` (rama `worktree-<nombre>`)
   y guarda la sesión bajo la carpeta de esa copia, no la del proyecto: por eso `TerminalView`
@@ -145,6 +151,7 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
 npm install
 npm run tauri dev            # desarrollo
 npm run build                # tipos + bundle del frontend
+npm test                     # pruebas del frontend (Vitest)
 cd src-tauri; cargo test     # pruebas del backend
 npm run tauri build          # instaladores .msi y .exe (ver README)
 ```
@@ -164,6 +171,9 @@ Pendientes conocidos:
 - Idea abierta: abrir también Tareas o Timeline como panel dentro del escritorio.
 - `npm audit`: quedan 5 avisos (katex y nanoid 4, dentro de Excalidraw/Mermaid) que solo se
   arreglan bajando Excalidraw de versión. El resto se resolvió con `overrides` en `package.json`.
-- Al cerrar la app se cierran los procesos; al reabrir, los paneles vuelven y Claude se reanuda,
-  pero lo que hubiera en pantalla de una terminal PowerShell se pierde.
+- Al cerrar la app se cierran los procesos; al reabrir, los paneles vuelven, Claude se reanuda y
+  una terminal PowerShell muestra lo que tenía en pantalla, pero su proceso es nuevo: se pierden
+  la carpeta a la que se hubiera cambiado, las variables y lo que estuviera corriendo.
+- Pruebas del frontend: solo cubren funciones sin interfaz (`src/lib/*.test.ts`). Los componentes
+  y `useRemoteNews` no tienen pruebas.
 - Textos de la interfaz: cortos, sin aclaraciones dentro de la etiqueta (van en el `title`).
