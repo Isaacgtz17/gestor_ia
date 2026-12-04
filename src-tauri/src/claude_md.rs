@@ -31,8 +31,8 @@ fn section_body(active: bool) -> String {
         "## Brakt\n\n\
          Este proyecto usa la app Brakt: sus tareas y notas son archivos de texto en `.planner/`.\n\n\
          {tasks}\n\
-         - No generes pizarrones ni diagramas salvo petición expresa. Si te piden uno, va en Mermaid\n  \
-         (ver `.planner/FORMATO.md`), nunca en JSON de Excalidraw: es larguísimo."
+         - No generes pizarrones ni diagramas salvo petición expresa. Si te piden uno, lee antes\n  \
+         `.planner/FORMATO.md`: va en Mermaid, y en formato largo solo si lo piden \"detallado\"."
     )
 }
 
@@ -80,8 +80,12 @@ Descripción, criterios de aceptación y notas.
 
 ## Pizarrones y diagramas: `.planner/pizarron/nombre-corto.excalidraw`
 
-Solo si el usuario pide un diagrama. Escribe en el archivo **el diagrama en Mermaid y nada más**
-(sin JSON, sin cercas de Markdown); la app lo convierte en un pizarrón editable al abrirlo:
+Solo si el usuario pide un diagrama. Hay dos modos; usa el rápido salvo que pida el otro.
+
+### Rápido (por defecto)
+
+Escribe en el archivo **el diagrama en Mermaid y nada más** (sin JSON, sin cercas de Markdown); la
+app lo convierte en un pizarrón editable al abrirlo. Son segundos y pocos tokens:
 
 ```
 flowchart TD
@@ -92,9 +96,24 @@ flowchart TD
 
 - Usa `flowchart`, `sequenceDiagram` o `classDiagram`: quedan como figuras editables. Los demás
   tipos quedan como imagen fija.
-- Hazlo corto: los nodos y flechas que hagan falta para entenderlo, sin estilos ni colores.
-- No escribas el JSON de Excalidraw a mano ni edites un pizarrón que ya tenga ese formato (empieza
-  con `{`): para cambiarlo, crea otro archivo en Mermaid.
+- Hazlo corto: los nodos y flechas que hagan falta para entenderlo.
+- Puedes dar color por tipo de caja con `classDef fuente fill:#a5d8ff,stroke:#1971c2` y
+  `class A,B fuente`. Pocos colores, con sentido.
+- No uses `subgraph`: la app no lo convierte y el diagrama queda como imagen fija.
+- No se puede elegir la posición de las cajas, ni poner título, leyenda o texto suelto.
+
+### Detallado (solo si el usuario dice "detallado" o pide el formato completo de Excalidraw)
+
+Para diagramas acomodados a mano: columnas, zonas, leyenda, título, notas sueltas. **Antes de
+empezar, avisa en una línea** que tarda minutos y gasta muchos tokens (decenas de veces más que
+el rápido). Después escribe el archivo como JSON de Excalidraw:
+`{"type":"excalidraw","version":2,"source":"planner","elements":[…],"appState":{},"files":{}}`.
+
+Si el usuario pide algo que el modo rápido no puede hacer (posiciones, leyenda, zonas) sin haber
+dicho "detallado", hazlo en rápido y dile en una línea qué quedó fuera y que puede pedirlo detallado.
+
+Para cambiar un pizarrón que ya está en JSON (empieza con `{`): si el cambio es pequeño, edita
+solo los elementos necesarios; si no, crea otro archivo.
 "#;
 
 /// ¿El usuario activó en Ajustes que Claude mantenga las tareas al día? Apagado por defecto.

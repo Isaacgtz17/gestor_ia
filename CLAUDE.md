@@ -114,8 +114,12 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   vez de JSON (`lib/mermaidBoard.ts`: todo lo que no empieza con `{`). `Board.tsx` lo convierte al
   abrirlo con `@excalidraw/mermaid-to-excalidraw` (el conversor que ya trae Excalidraw, cargado
   bajo demanda) y lo guarda enseguida como pizarrón normal. Si no se puede dibujar, avisa y no
-  monta el lienzo, para no pisar el archivo con un dibujo vacío. `FORMATO.md` le pide a Claude
-  Mermaid y nunca JSON: un flujo de 6 cajas son ~150 caracteres contra ~21,000.
+  monta el lienzo, para no pisar el archivo con un dibujo vacío. `FORMATO.md` define dos modos:
+  rápido (Mermaid, por defecto; un flujo de 6 cajas son ~150 caracteres contra ~21,000) y
+  detallado (JSON de Excalidraw, solo si el usuario dice "detallado", avisando antes del costo).
+  En Mermaid los colores (`classDef`/`style`) sí se convierten; `subgraph` no: el conversor falla
+  ("SubGraph element not found") y deja todo como imagen fija, por eso se le pide no usarlo.
+  `fitDiamondLabels` ensancha los rombos para que no partan palabras.
 - **Sonido de espera**: `config.waitSound` (campo extra, apagado por defecto); `App.tsx` llama a
   `playWaitSound` (tonos generados con WebAudio, sin archivo) cuando un agente pasa a esperar.
 - **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no

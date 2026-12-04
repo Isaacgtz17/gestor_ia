@@ -136,7 +136,9 @@ SmartScreen puede pedir confirmación al ejecutarlo.
   leerlas no gasta nada.
 - **Diagramas baratos**: si le pides un diagrama a Claude, lo escribe en Mermaid (unas pocas
   líneas) y Brakt lo convierte en un pizarrón editable al abrirlo. Escrito directamente en el
-  formato del pizarrón, el mismo dibujo ocupa más de cien veces más texto.
+  formato del pizarrón, el mismo dibujo ocupa más de cien veces más texto. Si quieres uno
+  acomodado a mano (columnas, zonas, leyenda), pídelo **detallado**: Claude avisa que es caro y
+  lento, y lo hace en el formato completo.
 - **Claude y tus tareas**: por defecto Claude no toca tu tablero; las tarjetas las mueves tú o se
   lo pides. En Ajustes puedes dejar que las mueva solo mientras trabaja, a cambio de más tokens.
   Brakt deja unas líneas en el `CLAUDE.md` del proyecto para explicárselo (entre
