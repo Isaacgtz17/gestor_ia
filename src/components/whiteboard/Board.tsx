@@ -46,6 +46,7 @@ export default function Board({ projectPath, name, onApi, onError }: Props) {
   const [failed, setFailed] = useState(false);
   const pendingRef = useRef<string | null>(null);
   const signatureRef = useRef("");
+  const fittedRef = useRef(false);
   const timerRef = useRef<number | undefined>(undefined);
 
   const save = useCallback(async () => {
@@ -129,7 +130,13 @@ export default function Board({ projectPath, name, onApi, onError }: Props) {
         initialData={initialData}
         theme={dark ? "dark" : "light"}
         langCode="es-ES"
-        excalidrawAPI={(api) => onApi(api as unknown as BoardApi)}
+        excalidrawAPI={(api) => {
+          onApi(api as unknown as BoardApi);
+          // Al abrir, encuadra el dibujo completo (con margen y sin agrandarlo): un diagrama alto no debe salir cortado.
+          if (!api || fittedRef.current) return;
+          fittedRef.current = true;
+          window.setTimeout(() => api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85, maxZoom: 1, animate: false }), 300);
+        }}
         onChange={handleChange}
       />
     </div>

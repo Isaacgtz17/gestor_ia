@@ -15,6 +15,12 @@ modificar; **no se puede vender** (ver [Licencia](#licencia)).
 | --- | --- |
 | ![Tablero Kanban](docs/capturas/02-tareas.png) | ![Vista semanal](docs/capturas/03-mi-semana.png) |
 
+| Pizarrón | Notas |
+| --- | --- |
+| ![Diagrama en el pizarrón](docs/capturas/05-pizarron.png) | ![Nota con vista previa](docs/capturas/06-notas.png) |
+
+![Sesiones con su modelo y tokens gastados](docs/capturas/07-sesiones.png)
+
 ## Instalar
 
 1. Ve a [Releases](../../releases) y descarga `Brakt_<versión>_x64-setup.exe`.
