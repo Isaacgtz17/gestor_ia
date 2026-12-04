@@ -134,6 +134,12 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   vista previa. Las carpetas `ideas/` y `diagramas/` de proyectos antiguos se siguen leyendo y
   se muestran mezcladas con las notas (`NOTE_FOLDERS`); nada nuevo se crea ahí. "Enviar a
   Claude" desde el pizarrón guarda una nota. Excalidraw trae su propio Mermaid: no es nuestro.
+- **Sección en el CLAUDE.md de cada proyecto** (`claude_md.rs`): corta a propósito (se carga en
+  todas las sesiones) y pasiva: Claude no toca `.planner/` si no se lo piden, ni genera
+  pizarrones. El formato completo vive en `.planner/FORMATO.md`, que solo lee cuando hace falta.
+  Con `config.claudeManagesTasks` (Ajustes › Claude y tus tareas, apagado por defecto) la sección
+  le pide mantener las tareas al día. Al abrir un proyecto que ya tiene la sección,
+  `refresh_claude_md` la pone al día. No volver a alargarla: gasta tokens de quien usa la app.
 - **Inicializar un proyecto** (`init_planner`) también pone la sección de Planner en su
   `CLAUDE.md`. El botón está en `PlannerInit.tsx` y se usa en todas las vistas que lo necesitan.
 - **Sin botones "Actualizar"**: las listas se refrescan con `planner-changed`, `claude-state` y

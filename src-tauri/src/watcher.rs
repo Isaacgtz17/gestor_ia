@@ -31,6 +31,8 @@ pub fn watch_project(
     }
     // Los datos de la app y los `.env` no deben llegar a git.
     crate::project::ignore_private_files(&project_path);
+    // La sección de CLAUDE.md, si el proyecto la tiene, se pone al día con la versión actual.
+    crate::claude_md::refresh_claude_md(&project_path);
 
     let payload = project_path.clone();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {

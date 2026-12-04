@@ -29,6 +29,11 @@ export function claudeMdStatus(projectPath: string): Promise<boolean> {
 }
 
 /** Agrega o actualiza la sección de Planner en el CLAUDE.md del proyecto. */
+/** Aplica ya, en los proyectos que tienen la sección de CLAUDE.md, si Claude mantiene las tareas. */
+export function setClaudeManagesTasks(active: boolean): Promise<void> {
+  return invoke("set_claude_manages_tasks", { active });
+}
+
 export function configureClaudeMd(projectPath: string): Promise<void> {
   return invoke("configure_claude_md", { projectPath });
 }

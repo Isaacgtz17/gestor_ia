@@ -121,8 +121,14 @@ SmartScreen puede pedir confirmación al ejecutarlo.
 - **Cerrar la ventana cierra la app.** En Ajustes se puede elegir que se esconda en la bandeja y
   siga corriendo (terminales, cronómetro, reportes); en ese modo se sale con clic derecho en el
   ícono de la bandeja → *Salir*.
-- **Consumo de tokens**: lo único que usa IA es el resumen de reportes, y es opcional (Ajustes).
-  Por defecto solo se usa al pulsar "Redactar con IA".
+- **Consumo de tokens**: la app no usa IA para funcionar. Lo único que llama a Claude por su
+  cuenta es el resumen de reportes, opcional y apagado salvo que pulses "Redactar con IA". Los
+  agentes que abres en un panel son tu Claude Code de siempre, con tu modelo y tu plan: gastan
+  lo mismo que en cualquier terminal.
+- **Claude y tus tareas**: por defecto Claude no toca tu tablero; las tarjetas las mueves tú o se
+  lo pides. En Ajustes puedes dejar que las mueva solo mientras trabaja, a cambio de más tokens.
+  Brakt deja unas líneas en el `CLAUDE.md` del proyecto para explicárselo (entre
+  `<!-- planner:start -->` y `<!-- planner:end -->`); puedes borrarlas cuando quieras.
 - **Estado de los agentes**: los que se abren desde la app avisan solos cuando trabajan, terminan
   o te necesitan (con notificación de Windows). No se instala nada en el proyecto.
 - **Abrir un agente**: con ✳ en la barra lateral o "+ Agregar", o escribiendo `claude` en una

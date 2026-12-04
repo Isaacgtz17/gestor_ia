@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import type { AiMode, AppConfig, ReportsConfig } from "../lib/config";
-import { openCapture, quickCaptureError, setQuickCaptureShortcut, playWaitSound } from "../lib/extras";
+import {
+  openCapture,
+  quickCaptureError,
+  setClaudeManagesTasks,
+  setQuickCaptureShortcut,
+  playWaitSound,
+} from "../lib/extras";
 import { applyPlannerVersioning } from "../lib/git";
 import { button, buttonPrimary, input, label } from "../lib/ui";
 import { isTabHidden, orderedTabs, setTabHidden } from "../lib/views";
@@ -223,6 +229,28 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
           <span>
             <span className="block text-sm">Sonido cuando un agente te espera</span>
             <span className="block text-xs text-stone-500">Dos tonos cortos. Al marcarlo suena una vez de prueba.</span>
+          </span>
+        </label>
+      </section>
+
+      <section className={panel}>
+        <h2 className={sectionTitle}>Claude y tus tareas</h2>
+        <label className={option}>
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-orange-700"
+            checked={config.claudeManagesTasks === true}
+            onChange={(e) => {
+              onChange({ ...config, claudeManagesTasks: e.target.checked });
+              setClaudeManagesTasks(e.target.checked).catch(() => {});
+            }}
+          />
+          <span>
+            <span className="block text-sm">Que Claude mueva mis tareas solo</span>
+            <span className="block max-w-2xl text-xs text-stone-500">
+              Apagado: Claude solo toca tus tareas si se lo pides, y las tarjetas las mueves tú. Encendido: las
+              marca en curso y hechas mientras trabaja; gasta más tokens en cada encargo. La app en sí no usa IA.
+            </span>
           </span>
         </label>
       </section>

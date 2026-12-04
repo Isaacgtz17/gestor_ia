@@ -49,7 +49,7 @@ export default function ClaudeSetup({ projectPath }: { projectPath: string }) {
     <div className="flex flex-wrap items-center gap-2 border border-stone-300 px-2 py-1.5 text-xs dark:border-stone-700">
       <button
         className={button}
-        title="Agrega al CLAUDE.md del proyecto una sección (entre marcadores planner:start y planner:end) que explica a Claude el formato de .planner y cómo crear, actualizar y completar tareas. No borra nada de lo que ya tengas."
+        title="Agrega al CLAUDE.md del proyecto una sección (entre marcadores planner:start y planner:end) corta que le dice a Claude dónde están tus tareas y que no las toque si no se lo pides (se cambia en Ajustes). No borra nada de lo que ya tengas."
         onClick={() =>
           run(
             () => configureClaudeMd(projectPath),

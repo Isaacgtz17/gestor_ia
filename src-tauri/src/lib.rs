@@ -126,6 +126,7 @@ pub fn run() {
             search::search_index,
             claude_md::claude_md_status,
             claude_md::configure_claude_md,
+            claude_md::set_claude_manages_tasks,
             hooks::hooks_status,
             hooks::uninstall_hooks,
             shortcuts::set_quick_capture_shortcut,
