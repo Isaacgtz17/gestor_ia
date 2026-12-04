@@ -206,3 +206,14 @@ Pendientes conocidos:
 - Pruebas del frontend: solo cubren funciones sin interfaz (`src/lib/*.test.ts`). Los componentes
   y `useRemoteNews` no tienen pruebas.
 - Textos de la interfaz: cortos, sin aclaraciones dentro de la etiqueta (van en el `title`).
+
+<!-- planner:start -->
+## Brakt
+
+Este proyecto usa la app Brakt: sus tareas y notas son archivos de texto en `.planner/`.
+
+- Mantén las tareas al día mientras trabajas: al empezar una, `estado: en_curso`; al
+  terminarla, `estado: hecha` y `completada` con la fecha y hora. Lee antes `.planner/FORMATO.md`.
+- No generes pizarrones ni diagramas salvo petición expresa. Si te piden uno, lee antes
+  `.planner/FORMATO.md`: va en Mermaid, y en formato largo solo si lo piden "detallado".
+<!-- planner:end -->
