@@ -128,6 +128,9 @@ SmartScreen puede pedir confirmación al ejecutarlo.
   cada panel de agente lleva su modelo y los tokens de la sesión (Opus sale en ámbar), y Mi semana
   y la pestaña Sesiones los suman por día y por sesión. Son las cifras que anota Claude Code;
   leerlas no gasta nada.
+- **Diagramas baratos**: si le pides un diagrama a Claude, lo escribe en Mermaid (unas pocas
+  líneas) y Brakt lo convierte en un pizarrón editable al abrirlo. Escrito directamente en el
+  formato del pizarrón, el mismo dibujo ocupa más de cien veces más texto.
 - **Claude y tus tareas**: por defecto Claude no toca tu tablero; las tarjetas las mueves tú o se
   lo pides. En Ajustes puedes dejar que las mueva solo mientras trabaja, a cambio de más tokens.
   Brakt deja unas líneas en el `CLAUDE.md` del proyecto para explicárselo (entre

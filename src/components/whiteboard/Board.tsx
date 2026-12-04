@@ -1,8 +1,9 @@
-import { Excalidraw, serializeAsJSON } from "@excalidraw/excalidraw";
+import { convertToExcalidrawElements, Excalidraw, serializeAsJSON } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDoc, writeDoc } from "../../lib/docs";
 import type { SceneElement } from "../../lib/excalidrawToMermaid";
+import { cleanMermaid, isMermaidSource, sceneJson } from "../../lib/mermaidBoard";
 
 /** Lo que el resto de la app necesita del pizarrón abierto. */
 export interface BoardApi {
@@ -26,11 +27,23 @@ type InitialData = NonNullable<ExcalidrawProps["initialData"]>;
 type ChangeHandler = NonNullable<ExcalidrawProps["onChange"]>;
 
 /**
+ * Convierte un diagrama escrito en Mermaid en elementos del pizarrón. El conversor es el que ya
+ * trae Excalidraw; se carga solo cuando hace falta porque incluye Mermaid entero.
+ */
+async function mermaidToScene(source: string) {
+  const { parseMermaidToExcalidraw } = await import("@excalidraw/mermaid-to-excalidraw");
+  const { elements, files } = await parseMermaidToExcalidraw(cleanMermaid(source));
+  return { elements: convertToExcalidrawElements(elements), files: files ?? {} };
+}
+
+/**
  * Lienzo de Excalidraw para un archivo de `.planner/pizarron/`. Guarda solo al dejar
  * de dibujar. Este módulo se carga bajo demanda porque la librería es grande.
  */
 export default function Board({ projectPath, name, onApi, onError }: Props) {
   const [initialData, setInitialData] = useState<InitialData | null>(null);
+  /** El archivo no se pudo abrir: no se muestra el lienzo, para no guardarle un dibujo vacío encima. */
+  const [failed, setFailed] = useState(false);
   const pendingRef = useRef<string | null>(null);
   const signatureRef = useRef("");
   const timerRef = useRef<number | undefined>(undefined);
@@ -50,8 +63,26 @@ export default function Board({ projectPath, name, onApi, onError }: Props) {
   useEffect(() => {
     let cancelled = false;
     readDoc(projectPath, "pizarron", name)
-      .then((text) => {
+      .then(async (text) => {
         if (cancelled) return;
+        if (isMermaidSource(text)) {
+          // Diagrama en Mermaid (así los escribe Claude): se dibuja y se guarda ya como pizarrón
+          // normal, para que la próxima vez abra directo y se pueda editar a mano.
+          let scene;
+          try {
+            scene = await mermaidToScene(text);
+          } catch (e) {
+            if (cancelled) return;
+            setFailed(true);
+            onError(`El archivo trae un diagrama en Mermaid que no se pudo dibujar: ${e}`);
+            return;
+          }
+          if (cancelled) return;
+          await writeDoc(projectPath, "pizarron", name, sceneJson(scene.elements, scene.files));
+          if (cancelled) return;
+          setInitialData({ elements: scene.elements, files: scene.files, scrollToContent: true });
+          return;
+        }
         const data = JSON.parse(text || "{}");
         setInitialData({
           elements: data.elements ?? [],
@@ -61,7 +92,11 @@ export default function Board({ projectPath, name, onApi, onError }: Props) {
           scrollToContent: true,
         });
       })
-      .catch((e) => !cancelled && onError(`No se pudo abrir el pizarrón: ${e}`));
+      .catch((e) => {
+        if (cancelled) return;
+        setFailed(true);
+        onError(`No se pudo abrir el pizarrón: ${e}`);
+      });
     return () => {
       cancelled = true;
       onApi(null);
@@ -84,6 +119,7 @@ export default function Board({ projectPath, name, onApi, onError }: Props) {
     [save],
   );
 
+  if (failed) return null; // el motivo ya se muestra arriba
   if (!initialData) return <p className="p-3 text-xs text-stone-500">Abriendo pizarrón…</p>;
 
   const dark = document.documentElement.classList.contains("dark");

@@ -31,8 +31,8 @@ fn section_body(active: bool) -> String {
         "## Brakt\n\n\
          Este proyecto usa la app Brakt: sus tareas y notas son archivos de texto en `.planner/`.\n\n\
          {tasks}\n\
-         - No generes pizarrones ni diagramas (`.planner/pizarron/`) salvo petición expresa: son\n  \
-         archivos muy largos."
+         - No generes pizarrones ni diagramas salvo petición expresa. Si te piden uno, va en Mermaid\n  \
+         (ver `.planner/FORMATO.md`), nunca en JSON de Excalidraw: es larguísimo."
     )
 }
 
@@ -75,8 +75,26 @@ Descripción, criterios de aceptación y notas.
 - `.planner/hitos.json`: lista `[{ "id": "H-01", "nombre": "...", "fecha": "AAAA-MM-DD", "descripcion": "..." }]`.
 - `.planner/notas/*.md`: notas libres en Markdown. Si una nota trae la sección
   "Pedido para Claude" (las que se envían desde el pizarrón), atiende lo que pide.
-- `.planner/tiempo/`, `.planner/reportes/`, `.planner/conversaciones.json` y `.planner/pizarron/`:
-  los administra la app; no hace falta editarlos.
+- `.planner/tiempo/`, `.planner/reportes/` y `.planner/conversaciones.json`: los administra la
+  app; no hace falta editarlos.
+
+## Pizarrones y diagramas: `.planner/pizarron/nombre-corto.excalidraw`
+
+Solo si el usuario pide un diagrama. Escribe en el archivo **el diagrama en Mermaid y nada más**
+(sin JSON, sin cercas de Markdown); la app lo convierte en un pizarrón editable al abrirlo:
+
+```
+flowchart TD
+  A[Usuario] --> B{¿Tiene sesión?}
+  B -- sí --> C[Panel]
+  B -- no --> D[Login]
+```
+
+- Usa `flowchart`, `sequenceDiagram` o `classDiagram`: quedan como figuras editables. Los demás
+  tipos quedan como imagen fija.
+- Hazlo corto: los nodos y flechas que hagan falta para entenderlo, sin estilos ni colores.
+- No escribas el JSON de Excalidraw a mano ni edites un pizarrón que ya tenga ese formato (empieza
+  con `{`): para cambiarlo, crea otro archivo en Mermaid.
 "#;
 
 /// ¿El usuario activó en Ajustes que Claude mantenga las tareas al día? Apagado por defecto.

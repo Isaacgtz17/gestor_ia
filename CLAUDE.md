@@ -110,6 +110,12 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   leído nuevo + escrito, y la caché va solo en la ayuda al pasar el ratón. Se muestra en el
   encabezado del panel (`usageBadge`, se relee con `claude-state`), en Sesiones y en Mi semana.
   No se traduce a dinero ni a "% del plan": la app no conoce el plan del usuario.
+- **Pizarrones en Mermaid**: un archivo de `.planner/pizarron/*.excalidraw` puede traer Mermaid en
+  vez de JSON (`lib/mermaidBoard.ts`: todo lo que no empieza con `{`). `Board.tsx` lo convierte al
+  abrirlo con `@excalidraw/mermaid-to-excalidraw` (el conversor que ya trae Excalidraw, cargado
+  bajo demanda) y lo guarda enseguida como pizarrón normal. Si no se puede dibujar, avisa y no
+  monta el lienzo, para no pisar el archivo con un dibujo vacío. `FORMATO.md` le pide a Claude
+  Mermaid y nunca JSON: un flujo de 6 cajas son ~150 caracteres contra ~21,000.
 - **Sonido de espera**: `config.waitSound` (campo extra, apagado por defecto); `App.tsx` llama a
   `playWaitSound` (tonos generados con WebAudio, sin archivo) cuando un agente pasa a esperar.
 - **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no
