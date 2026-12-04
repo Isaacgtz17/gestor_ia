@@ -3,7 +3,7 @@ import "@excalidraw/excalidraw/index.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readDoc, writeDoc } from "../../lib/docs";
 import type { SceneElement } from "../../lib/excalidrawToMermaid";
-import { cleanMermaid, isMermaidSource, sceneJson } from "../../lib/mermaidBoard";
+import { cleanMermaid, fitDiamondLabels, isMermaidSource, sceneJson } from "../../lib/mermaidBoard";
 
 /** Lo que el resto de la app necesita del pizarrón abierto. */
 export interface BoardApi {
@@ -33,7 +33,7 @@ type ChangeHandler = NonNullable<ExcalidrawProps["onChange"]>;
 async function mermaidToScene(source: string) {
   const { parseMermaidToExcalidraw } = await import("@excalidraw/mermaid-to-excalidraw");
   const { elements, files } = await parseMermaidToExcalidraw(cleanMermaid(source));
-  return { elements: convertToExcalidrawElements(elements), files: files ?? {} };
+  return { elements: convertToExcalidrawElements(fitDiamondLabels(elements)), files: files ?? {} };
 }
 
 /**

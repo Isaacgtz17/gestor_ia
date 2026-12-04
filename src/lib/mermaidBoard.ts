@@ -17,6 +17,38 @@ export function cleanMermaid(text: string): string {
   return (fenced ? fenced[1] : text).trim();
 }
 
+/** Lo que se usa de una figura recién convertida desde Mermaid (antes de ser elemento del pizarrón). */
+interface ShapeSkeleton {
+  type: string;
+  x?: number;
+  width?: number;
+  label?: { text?: string; fontSize?: number };
+}
+
+/** Ancho aproximado de una letra de la fuente a mano de Excalidraw, como fracción de su tamaño. */
+const CHAR_WIDTH_RATIO = 0.55;
+/** Margen que Excalidraw deja a cada lado del texto dentro de una figura. */
+const TEXT_PADDING = 5;
+
+/**
+ * Ensancha los rombos cuyo texto no cabe. Un rombo solo deja para el texto la mitad de su ancho,
+ * y el conversor lo calcula con otra letra: sin esto, palabras largas salen partidas
+ * ("¿Credenciale / s"). Se ensancha desde el centro para que las flechas sigan cuadrando.
+ */
+export function fitDiamondLabels<T extends ShapeSkeleton>(elements: readonly T[]): T[] {
+  return elements.map((element) => {
+    const text = element.label?.text;
+    if (element.type !== "diamond" || !text || element.width === undefined || element.x === undefined) {
+      return element;
+    }
+    const longestWord = Math.max(...text.split(/\s+/).map((word) => word.length));
+    const fontSize = element.label?.fontSize ?? 20;
+    const needed = 2 * (Math.ceil(longestWord * fontSize * CHAR_WIDTH_RATIO) + TEXT_PADDING * 2);
+    if (element.width >= needed) return element;
+    return { ...element, x: element.x - (needed - element.width) / 2, width: needed };
+  });
+}
+
 /** Texto de un archivo de pizarrón con estos elementos (mismo formato que un pizarrón nuevo). */
 export function sceneJson(elements: readonly unknown[], files: unknown): string {
   return JSON.stringify(
