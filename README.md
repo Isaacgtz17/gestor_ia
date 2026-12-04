@@ -9,6 +9,12 @@ son archivos de texto dentro de cada proyecto. La app no envía tus datos a ning
 Es un proyecto personal que comparto por si le sirve a alguien más. Gratis para usar, estudiar y
 modificar; **no se puede vender** (ver [Licencia](#licencia)).
 
+![Escritorio de Brakt: terminal y nota lado a lado](docs/capturas/01-escritorio.png)
+
+| Tareas | Mi semana |
+| --- | --- |
+| ![Tablero Kanban](docs/capturas/02-tareas.png) | ![Vista semanal](docs/capturas/03-mi-semana.png) |
+
 ## Instalar
 
 1. Ve a [Releases](../../releases) y descarga `Brakt_<versión>_x64-setup.exe`.
