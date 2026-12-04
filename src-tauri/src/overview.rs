@@ -3,7 +3,7 @@
 use crate::milestones::{read_milestones, Milestone};
 use crate::project::planner_dir;
 use crate::tasks::{read_tasks, tasks_dir, Task};
-use crate::sessions::{activity_in_range, ActivityBlock};
+use crate::sessions::{activity_in_range, tokens_in_range, ActivityBlock, DayTokens};
 use crate::time::{read_range, TimeRecord};
 use serde::Serialize;
 
@@ -22,6 +22,8 @@ pub struct ProjectTime {
     pub records: Vec<TimeRecord>,
     /// Tiempo automático: ratos de trabajo en sesiones de Claude Code.
     pub activity: Vec<ActivityBlock>,
+    /// Tokens gastados con Claude Code, por día.
+    pub tokens: Vec<DayTokens>,
 }
 
 /// Tiempo registrado en cada proyecto entre dos fechas `YYYY-MM-DD` (ambas incluidas).
@@ -32,6 +34,7 @@ pub fn projects_time(project_paths: Vec<String>, from: String, to: String) -> Ve
         .map(|path| ProjectTime {
             records: read_range(&path, &from, &to),
             activity: activity_in_range(&path, &from, &to),
+            tokens: tokens_in_range(&path, &from, &to),
             path,
         })
         .collect()

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ProjectEntry } from "../lib/config";
 import { projectsSnapshot, type ProjectSnapshot } from "../lib/overview";
 import { compareTasks, isoDaysFromToday, isOverdue, toIsoDate, todayIso, type Task } from "../lib/tasks";
+import { addTokens, formatTokens, NO_TOKENS, spentTokens, tokensDetail } from "../lib/tokens";
 import {
   entryMinutes,
   formatMinutes,
@@ -105,6 +106,12 @@ export default function WeekView({ projects, onOpenProject }: Props) {
       (sum, t) => sum + unionMinutes(t.activity.filter((block) => block.inicio.slice(0, 10) === day)),
       0,
     );
+  /** Tokens gastados con Claude Code un día, sumando todos los proyectos. */
+  const tokensOn = (day: string) =>
+    times
+      .flatMap((t) => t.tokens ?? [])
+      .filter((entry) => entry.day === day)
+      .reduce(addTokens, NO_TOKENS);
   /** Sesiones de Claude trabajadas un día: tiempo y lo que se pidió, de mayor a menor tiempo. */
   const workedOn = (day: string) =>
     times
@@ -138,6 +145,7 @@ export default function WeekView({ projects, onOpenProject }: Props) {
     .sort((a, b) => a.milestone.fecha!.localeCompare(b.milestone.fecha!));
   const weekMinutes = days.reduce((sum, day) => sum + minutesOn(day), 0);
   const weekAutoMinutes = days.reduce((sum, day) => sum + autoMinutesOn(day), 0);
+  const weekTokens = days.map(tokensOn).reduce(addTokens, NO_TOKENS);
 
   const taskRow = (task: Task, path: string, extra?: string) => (
     <button
@@ -174,6 +182,12 @@ export default function WeekView({ projects, onOpenProject }: Props) {
         </span>
         <span className="ml-auto text-xs text-stone-500">
           Con Claude: <b className="text-stone-900 dark:text-stone-100">{formatMinutes(weekAutoMinutes)}</b>
+          {spentTokens(weekTokens) > 0 && (
+            <span title={`Tokens gastados esta semana en estos proyectos\n${tokensDetail(weekTokens)}`}>
+              {" · "}
+              <b className="text-stone-900 dark:text-stone-100">{formatTokens(spentTokens(weekTokens))}</b> tokens
+            </span>
+          )}
           {weekMinutes > 0 && <> · manual: {formatMinutes(weekMinutes)}</>}
         </span>
       </div>
@@ -228,6 +242,7 @@ export default function WeekView({ projects, onOpenProject }: Props) {
             .sort((a, b) => compareTasks(a.task, b.task));
           const minutes = minutesOn(day);
           const autoMinutes = autoMinutesOn(day);
+          const dayTokens = spentTokens(tokensOn(day));
           const isToday = day === today;
           return (
             <section
@@ -237,7 +252,7 @@ export default function WeekView({ projects, onOpenProject }: Props) {
               }`}
             >
               <header
-                title="✳ tiempo automático con Claude Code · ⏱ tiempo manual o de cronómetro"
+                title="✳ tiempo automático con Claude Code y tokens gastados · ⏱ tiempo manual o de cronómetro"
                 className={`shrink-0 border-b px-2 py-1 ${
                   isToday
                     ? "border-orange-600 bg-orange-700 text-white"
@@ -251,6 +266,7 @@ export default function WeekView({ projects, onOpenProject }: Props) {
                 <p className={`text-[11px] ${isToday ? "text-orange-100" : "text-stone-500"}`}>
                   {dayTasks.length} tareas
                   {autoMinutes > 0 ? ` · ✳ ${formatMinutes(autoMinutes)}` : ""}
+                  {dayTokens > 0 ? ` · ${formatTokens(dayTokens)} tok` : ""}
                   {minutes > 0 ? ` · ⏱ ${formatMinutes(minutes)}` : ""}
                   {autoMinutes + minutes === 0 ? " · sin tiempo" : ""}
                 </p>

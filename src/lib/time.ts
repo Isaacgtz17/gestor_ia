@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { DayTokens } from "./tokens";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 
@@ -41,6 +42,8 @@ export interface ProjectTime {
   records: TimeRecord[];
   /** Tiempo automático de sesiones de Claude Code. */
   activity: ActivityBlock[];
+  /** Tokens gastados con Claude Code, por día. */
+  tokens: DayTokens[];
 }
 
 /** Tiempo automático del proyecto entre dos fechas AAAA-MM-DD (incluidas). */

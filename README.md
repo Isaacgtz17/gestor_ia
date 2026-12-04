@@ -124,7 +124,10 @@ SmartScreen puede pedir confirmación al ejecutarlo.
 - **Consumo de tokens**: la app no usa IA para funcionar. Lo único que llama a Claude por su
   cuenta es el resumen de reportes, opcional y apagado salvo que pulses "Redactar con IA". Los
   agentes que abres en un panel son tu Claude Code de siempre, con tu modelo y tu plan: gastan
-  lo mismo que en cualquier terminal.
+  lo mismo que en cualquier terminal. Para que ese gasto no sea una sorpresa, Brakt lo muestra:
+  cada panel de agente lleva su modelo y los tokens de la sesión (Opus sale en ámbar), y Mi semana
+  y la pestaña Sesiones los suman por día y por sesión. Son las cifras que anota Claude Code;
+  leerlas no gasta nada.
 - **Claude y tus tareas**: por defecto Claude no toca tu tablero; las tarjetas las mueves tú o se
   lo pides. En Ajustes puedes dejar que las mueva solo mientras trabaja, a cambio de más tokens.
   Brakt deja unas líneas en el `CLAUDE.md` del proyecto para explicárselo (entre

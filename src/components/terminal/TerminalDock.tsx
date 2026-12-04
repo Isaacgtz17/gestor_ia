@@ -7,6 +7,7 @@ import {
 } from "../../lib/claude";
 import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
+import { formatTokens, isCostlyModel, modelLabel, spentTokens, tokensDetail, useSessionTokens } from "../../lib/tokens";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
 import {
   isAgent,
@@ -111,6 +112,15 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
   } = useTerminals();
   const [mode, setMode] = useState<DockMode>(() => (readStored(MODE_KEY) === "tabs" ? "tabs" : "mosaic"));
   const claudeStates = useClaudeStates();
+  // Carpetas donde Claude Code guarda las sesiones de los paneles: la del proyecto y, en los
+  // agentes aislados, la de su copia.
+  const sessionTokens = useSessionTokens(
+    terminals.flatMap((t) =>
+      !t.projectPath || !t.sessionId
+        ? []
+        : [t.worktree ? `${t.projectPath}\\.claude\\worktrees\\${t.worktree}` : t.projectPath],
+    ),
+  );
   const [menu, setMenu] = useState<AddMenu | null>(null);
   const [creating, setCreating] = useState<(Target & { folder: DocFolder }) | null>(null);
   const [picking, setPicking] = useState<Target | null>(null);
@@ -258,6 +268,21 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
     };
   }
 
+  /** Modelo y tokens gastados por la sesión de Claude del panel, para que el gasto esté a la vista. */
+  function usageBadge(pane: TerminalTab) {
+    const usage = pane.sessionId ? sessionTokens[pane.sessionId] : undefined;
+    if (!usage || spentTokens(usage.tokens) === 0) return null;
+    return (
+      <span
+        title={tokensDetail(usage.tokens, usage.model)}
+        className={`shrink-0 px-1 text-[11px] ${isCostlyModel(usage.model) ? "text-amber-500" : "text-stone-500"}`}
+      >
+        {usage.model ? `${modelLabel(usage.model)} · ` : ""}
+        {formatTokens(spentTokens(usage.tokens))} tok
+      </span>
+    );
+  }
+
   /** Marca de estado de una sesión de Claude (solo si el proyecto tiene los avisos instalados). */
   function stateBadge(pane: TerminalTab) {
     const state = pane.sessionId ? claudeStates[pane.sessionId] : undefined;
@@ -344,7 +369,8 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                 {t.title}
                 {guestLabel(t)}
               </button>
-              {stateBadge(t)}
+              {usageBadge(t)}
+                  {stateBadge(t)}
               <button
                 title="Cerrar panel (si es una terminal, termina su proceso)"
                 className="px-2 py-1 text-xs hover:text-red-400"
@@ -456,6 +482,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                     {t.title}
                     {guestLabel(t)}
                   </span>
+                  {usageBadge(t)}
                   {stateBadge(t)}
                   <button
                     title="Dividir: agregar otro panel junto a este"

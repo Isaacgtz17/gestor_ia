@@ -104,6 +104,12 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   `agent_worktree_pending`; si hay trabajo sin traer, pregunta. Luego cierra el panel, espera a
   que muera el proceso y llama a `remove_agent_worktree` (desbloquea, borra la copia y la rama).
   Las copias huérfanas ya fusionadas se limpian desde la pestaña Git ("✓ fusionada · limpiar").
+- **Tokens a la vista**: `sessions.rs` lee de cada respuesta su `usage` y su modelo (una vez por
+  id de mensaje: Claude Code repite la cifra en cada trozo de la misma respuesta) y suma los
+  subagentes (`<sesión>/subagents/*.jsonl`). `lib/tokens.ts` da el formato; la cifra visible es
+  leído nuevo + escrito, y la caché va solo en la ayuda al pasar el ratón. Se muestra en el
+  encabezado del panel (`usageBadge`, se relee con `claude-state`), en Sesiones y en Mi semana.
+  No se traduce a dinero ni a "% del plan": la app no conoce el plan del usuario.
 - **Sonido de espera**: `config.waitSound` (campo extra, apagado por defecto); `App.tsx` llama a
   `playWaitSound` (tonos generados con WebAudio, sin archivo) cuando un agente pasa a esperar.
 - **Terminal de la pestaña Git**: `GitTab` monta un `TerminalView` propio (id `git-xxxx`) que no

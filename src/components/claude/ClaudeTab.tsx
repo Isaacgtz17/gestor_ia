@@ -12,6 +12,7 @@ import { compareTasks, saveTask } from "../../lib/tasks";
 import { useTerminals } from "../../lib/terminals";
 import { button, buttonPrimary, input, label } from "../../lib/ui";
 import { useProjectData } from "../../lib/useProjectData";
+import { formatTokens, modelLabel, spentTokens, tokensDetail } from "../../lib/tokens";
 import PlannerInit from "../PlannerInit";
 import ClaudeSetup from "./ClaudeSetup";
 
@@ -265,6 +266,13 @@ export default function ClaudeTab({ projectPath, projectName }: Props) {
                   {formatDate(row.lastActivity)}
                   {row.session ? ` · ${row.session.messageCount} mensajes` : " · sin actividad todavía"}
                   {row.session?.gitBranch ? ` · ${row.session.gitBranch}` : ""}
+                  {row.session && spentTokens(row.session.tokens) > 0 && (
+                    <span title={tokensDetail(row.session.tokens, row.session.model)}>
+                      {" · "}
+                      {row.session.model ? `${modelLabel(row.session.model)} · ` : ""}
+                      {formatTokens(spentTokens(row.session.tokens))} tokens
+                    </span>
+                  )}
                   {row.meta.tareas.length > 0 ? ` · ${row.meta.tareas.join(", ")}` : ""}
                 </p>
               </div>

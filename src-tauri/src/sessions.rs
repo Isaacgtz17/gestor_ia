@@ -41,11 +41,49 @@ pub struct ActivityBlock {
     pub prompts: Vec<String>,
 }
 
-/// Sesión leída: sus datos generales y sus ratos de actividad.
+/// Tokens gastados, tal como los anota Claude Code en cada respuesta.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct TokenUsage {
+    /// Lo que Claude leyó por primera vez (mensajes, archivos, resultados de comandos).
+    pub input: u64,
+    /// Lo que Claude escribió (respuestas, código, razonamiento).
+    pub output: u64,
+    /// Lo releído de la conversación anterior. Cuenta mucho menos que lo nuevo.
+    pub cached: u64,
+}
+
+impl TokenUsage {
+    fn add(&mut self, other: TokenUsage) {
+        self.input += other.input;
+        self.output += other.output;
+        self.cached += other.cached;
+    }
+
+    /// Lee el campo `usage` de una respuesta. Los campos que falten cuentan como cero.
+    fn from_value(usage: &Value) -> Option<TokenUsage> {
+        let number = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+        usage.is_object().then(|| TokenUsage {
+            input: number("input_tokens") + number("cache_creation_input_tokens"),
+            output: number("output_tokens"),
+            cached: number("cache_read_input_tokens"),
+        })
+    }
+}
+
+/// Tokens gastados en un día (fecha local `AAAA-MM-DD`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DayTokens {
+    pub day: String,
+    #[serde(flatten)]
+    pub tokens: TokenUsage,
+}
+
+/// Sesión leída: sus datos generales, sus ratos de actividad y sus tokens por día.
 #[derive(Debug, Clone)]
 struct ParsedSession {
     info: SessionInfo,
     blocks: Vec<ActivityBlock>,
+    tokens_by_day: Vec<DayTokens>,
 }
 
 /// Una línea de la sesión con hora. `prompt` trae el texto si es un mensaje escrito por el usuario.
@@ -104,6 +142,10 @@ pub struct SessionInfo {
     pub last_activity: Option<String>,
     pub message_count: u32,
     pub git_branch: Option<String>,
+    /// Tokens gastados en toda la sesión, incluidos los de sus subagentes.
+    pub tokens: TokenUsage,
+    /// Modelo de la última respuesta (p. ej. `claude-opus-4-5`), si se conoce.
+    pub model: Option<String>,
 }
 
 /// Solo los campos que interesan de cada línea. Todo se lee como valor genérico
@@ -128,6 +170,81 @@ struct Line {
 #[derive(Deserialize)]
 struct Message {
     content: Option<Value>,
+    id: Option<Value>,
+    model: Option<Value>,
+    usage: Option<Value>,
+}
+
+/// Tokens de las respuestas de un archivo de sesión, por mensaje. Claude Code escribe una línea
+/// por cada trozo de una misma respuesta y todas repiten su gasto: por eso se guarda una sola
+/// vez por id de mensaje (gana la última línea, que trae la cifra final).
+#[derive(Default)]
+struct TokenLedger {
+    by_message: HashMap<String, (String, TokenUsage)>,
+    without_id: usize,
+}
+
+impl TokenLedger {
+    fn record(&mut self, message: &Message, day: &str) {
+        let Some(tokens) = message.usage.as_ref().and_then(TokenUsage::from_value) else {
+            return;
+        };
+        let id = match text_of(&message.id) {
+            Some(id) => id.to_string(),
+            None => {
+                self.without_id += 1;
+                format!("sin-id-{}", self.without_id)
+            }
+        };
+        self.by_message.insert(id, (day.to_string(), tokens));
+    }
+
+    fn total(&self) -> TokenUsage {
+        let mut total = TokenUsage::default();
+        self.by_message.values().for_each(|(_, tokens)| total.add(*tokens));
+        total
+    }
+
+    fn by_day(&self) -> Vec<DayTokens> {
+        let mut days: std::collections::BTreeMap<&str, TokenUsage> = Default::default();
+        for (day, tokens) in self.by_message.values() {
+            days.entry(day.as_str()).or_default().add(*tokens);
+        }
+        days.into_iter()
+            .map(|(day, tokens)| DayTokens { day: day.to_string(), tokens })
+            .collect()
+    }
+}
+
+/// Suma al libro los tokens de los subagentes de una sesión, que Claude Code guarda aparte en
+/// `<carpeta>/<sessionId>/subagents/*.jsonl`. Si no existe esa carpeta, no hay nada que sumar.
+fn record_subagents(session_file: &Path, ledger: &mut TokenLedger) {
+    let Some(dir) = session_file.parent().zip(session_file.file_stem()).map(|(p, s)| p.join(s).join("subagents")) else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for path in entries.flatten().map(|e| e.path()) {
+        if !path.extension().is_some_and(|ext| ext == "jsonl") {
+            continue;
+        }
+        let Ok(file) = fs::File::open(&path) else { continue };
+        for bytes in BufReader::new(file).split(b'\n').map_while(Result::ok) {
+            let Ok(entry) = serde_json::from_slice::<Line>(&bytes) else { continue };
+            if text_of(&entry.kind) == Some("assistant") {
+                if let Some(message) = &entry.message {
+                    ledger.record(message, &local_day(&entry.timestamp));
+                }
+            }
+        }
+    }
+}
+
+/// Día local (`AAAA-MM-DD`) de una marca de tiempo en UTC; vacío si no se entiende.
+fn local_day(timestamp: &Option<Value>) -> String {
+    text_of(timestamp)
+        .and_then(|ts| chrono::DateTime::parse_from_rfc3339(ts).ok())
+        .map(|parsed| parsed.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
 
 fn text_of(value: &Option<Value>) -> Option<&str> {
@@ -172,6 +289,8 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
     let mut git_branch: Option<String> = None;
     let mut message_count = 0u32;
     let mut times: Vec<Stamp> = Vec::new();
+    let mut ledger = TokenLedger::default();
+    let mut model: Option<String> = None;
 
     for line in BufReader::new(file).split(b'\n') {
         // Un error de lectura corta el archivo aquí, pero se conserva lo ya leído.
@@ -210,8 +329,20 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
             summary = Some(text.to_string());
         }
 
+        // Los tokens cuentan aunque la respuesta sea de un subagente: también se gastan.
+        if text_of(&entry.kind) == Some("assistant") {
+            if let Some(message) = &entry.message {
+                ledger.record(message, &local_day(&entry.timestamp));
+            }
+        }
         if is_true(&entry.is_sidechain) {
             continue; // mensajes de subagentes
+        }
+        // Modelo de la conversación principal; los avisos internos traen nombres entre "<>".
+        if let Some(name) = entry.message.as_ref().and_then(|m| text_of(&m.model)) {
+            if !name.starts_with('<') {
+                model = Some(name.to_string());
+            }
         }
         match text_of(&entry.kind) {
             Some("assistant") => message_count += 1,
@@ -246,6 +377,7 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
             .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339());
     }
     let blocks = activity_blocks(&session_id, times);
+    record_subagents(path, &mut ledger);
     let info = SessionInfo {
         session_id,
         title: custom_title
@@ -256,8 +388,14 @@ fn parse_session(path: &Path) -> Option<ParsedSession> {
         last_activity,
         message_count,
         git_branch,
+        tokens: ledger.total(),
+        model,
     };
-    Some(ParsedSession { info, blocks })
+    Some(ParsedSession {
+        info,
+        blocks,
+        tokens_by_day: ledger.by_day(),
+    })
 }
 
 type CacheKey = (SystemTime, u64);
@@ -343,6 +481,20 @@ pub fn activity_in_range(project_path: &str, from: &str, to: &str) -> Vec<Activi
     blocks
 }
 
+/// Tokens gastados con Claude Code en el proyecto, por día, entre dos fechas `AAAA-MM-DD`
+/// (ambas incluidas). Solo salen los días con gasto.
+pub fn tokens_in_range(project_path: &str, from: &str, to: &str) -> Vec<DayTokens> {
+    let mut days: std::collections::BTreeMap<String, TokenUsage> = Default::default();
+    for parsed in session_dirs(project_path).iter().flat_map(|dir| sessions_in(dir)) {
+        for entry in parsed.tokens_by_day {
+            if entry.day.as_str() >= from && entry.day.as_str() <= to {
+                days.entry(entry.day).or_default().add(entry.tokens);
+            }
+        }
+    }
+    days.into_iter().map(|(day, tokens)| DayTokens { day, tokens }).collect()
+}
+
 /// Tiempo automático: ratos de trabajo deducidos de las sesiones de Claude Code.
 #[tauri::command]
 pub fn session_activity(project_path: String, from: String, to: String) -> Vec<ActivityBlock> {
@@ -398,6 +550,71 @@ mod tests {
 
         let empty = write_session("ccc.jsonl", &[r#"{"type":"mode","mode":"x"}"#]);
         assert!(parse_session(&empty).is_none());
+    }
+
+    #[test]
+    fn counts_tokens_once_per_message_and_keeps_the_model() {
+        let path = write_session(
+            "ddd.jsonl",
+            &[
+                r#"{"type":"user","message":{"content":"hola"},"timestamp":"2026-12-03T18:00:00Z"}"#,
+                // La misma respuesta en dos líneas (dos trozos): su gasto se cuenta una vez, con la cifra final.
+                r#"{"type":"assistant","timestamp":"2026-12-03T18:00:05Z","message":{"id":"msg_1","model":"claude-opus-4-5","usage":{"input_tokens":10,"cache_creation_input_tokens":90,"cache_read_input_tokens":1000,"output_tokens":5}}}"#,
+                r#"{"type":"assistant","timestamp":"2026-12-03T18:00:06Z","message":{"id":"msg_1","model":"claude-opus-4-5","usage":{"input_tokens":10,"cache_creation_input_tokens":90,"cache_read_input_tokens":1000,"output_tokens":40}}}"#,
+                // Un subagente también gasta, aunque no cuente como mensaje ni cambie el modelo.
+                r#"{"type":"assistant","isSidechain":true,"timestamp":"2026-12-03T18:01:00Z","message":{"id":"msg_2","model":"claude-haiku-4-5","usage":{"input_tokens":200,"output_tokens":20}}}"#,
+                // Aviso interno: su "modelo" no es un modelo.
+                r#"{"type":"assistant","timestamp":"2026-12-03T18:02:00Z","message":{"id":"msg_3","model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0}}}"#,
+                // Respuesta sin datos de gasto, o con el campo en otra forma: no rompe nada.
+                r#"{"type":"assistant","timestamp":"2026-12-03T18:03:00Z","message":{"id":"msg_4","usage":"raro"}}"#,
+            ],
+        );
+        let parsed = parse_session(&path).unwrap();
+        assert_eq!(parsed.info.tokens, TokenUsage { input: 300, output: 60, cached: 1000 });
+        assert_eq!(parsed.info.model.as_deref(), Some("claude-opus-4-5"));
+        assert_eq!(parsed.info.message_count, 5); // el usuario y cuatro líneas de respuesta propias
+        let total: u64 = parsed.tokens_by_day.iter().map(|d| d.tokens.input + d.tokens.output).sum();
+        assert_eq!(total, 360);
+        assert!(parsed.tokens_by_day.iter().all(|d| d.day.len() == 10));
+    }
+
+    #[test]
+    fn adds_the_tokens_of_subagents_kept_in_their_own_files() {
+        let path = write_session(
+            "eee.jsonl",
+            &[r#"{"type":"assistant","timestamp":"2026-12-03T18:00:00Z","message":{"id":"msg_1","usage":{"input_tokens":1,"output_tokens":2}}}"#],
+        );
+        let subagents = path.with_extension("").join("subagents");
+        fs::create_dir_all(&subagents).unwrap();
+        fs::write(
+            subagents.join("agent-1.jsonl"),
+            r#"{"type":"assistant","timestamp":"2026-12-03T18:00:30Z","message":{"id":"msg_9","usage":{"input_tokens":100,"output_tokens":50}}}"#,
+        )
+        .unwrap();
+        fs::write(subagents.join("notas.txt"), "no es una sesión").unwrap();
+        assert_eq!(
+            parse_session(&path).unwrap().info.tokens,
+            TokenUsage { input: 101, output: 52, cached: 0 }
+        );
+    }
+
+    /// Prueba manual contra las sesiones reales de una carpeta:
+    /// `$env:BRAKT_PROJECT="C:\ruta"; cargo test real_tokens -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn real_tokens() {
+        let project = std::env::var("BRAKT_PROJECT").expect("define BRAKT_PROJECT");
+        let started = std::time::Instant::now();
+        for s in list_sessions(project.clone()) {
+            println!(
+                "{} | {:?} | {} mensajes | leído {} escrito {} caché {}",
+                &s.session_id[..8], s.model, s.message_count, s.tokens.input, s.tokens.output, s.tokens.cached
+            );
+        }
+        println!("lectura: {:?}", started.elapsed());
+        for d in tokens_in_range(&project, "2000-01-01", "2999-12-31") {
+            println!("{} | leído {} escrito {} caché {}", d.day, d.tokens.input, d.tokens.output, d.tokens.cached);
+        }
     }
 
     /// Línea de Claude (sin texto del usuario) a cierta hora.

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { saveTask, type Task } from "./tasks";
 import type { OpenTerminalOptions } from "./terminals";
+import type { TokenUsage } from "./tokens";
 
 /** Sesión de Claude Code leída de ~/.claude/projects (solo lectura). */
 export interface SessionInfo {
@@ -9,6 +10,10 @@ export interface SessionInfo {
   lastActivity: string | null;
   messageCount: number;
   gitBranch: string | null;
+  /** Tokens gastados en toda la sesión, incluidos sus subagentes. */
+  tokens: TokenUsage;
+  /** Modelo de la última respuesta, si se conoce. */
+  model: string | null;
 }
 
 /** Metadatos propios de una sesión, guardados en `.planner/conversaciones.json`. */
