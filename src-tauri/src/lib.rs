@@ -84,6 +84,7 @@ pub fn run() {
             project::project_info,
             project::init_planner,
             project::ignore_agent_worktrees,
+            project::apply_planner_versioning,
             project::agent_worktree_pending,
             project::remove_agent_worktree,
             git::git_overview,

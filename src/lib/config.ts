@@ -9,6 +9,8 @@ export interface ProjectEntry {
   name: string;
   source: "claude" | "manual";
   hidden: boolean;
+  /** Respaldar `.planner/` en git (se activa en Ajustes). Apagado por defecto. */
+  versionPlanner?: boolean;
 }
 
 /** Uso de IA en los reportes: nunca, solo al pedirlo con el botón, o en cada reporte. */

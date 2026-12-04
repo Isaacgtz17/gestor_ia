@@ -47,10 +47,21 @@ export interface GitOverview {
   branches: GitBranch[];
   /** `.planner/` ya entró a algún commit del repositorio. */
   plannerTracked: boolean;
+  /** El respaldo de `.planner/` en git está activado en Ajustes para este proyecto. */
+  plannerVersioned: boolean;
+  /** Con el respaldo activado, el `.gitignore` del proyecto sigue ignorando `.planner/`. */
+  plannerIgnored: boolean;
+  /** Archivos de `.planner/` cuyo contenido parece traer credenciales. */
+  plannerSecrets: string[];
   /** Archivos con pinta de credenciales que git ya versiona. */
   secretsTracked: string[];
   /** Archivos con pinta de credenciales sin versionar ni ignorar. */
   secretsLoose: string[];
+}
+
+/** Aplica al momento el respaldo de `.planner/` en git (o lo quita) en un proyecto. */
+export function applyPlannerVersioning(projectPath: string, versioned: boolean): Promise<void> {
+  return invoke("apply_planner_versioning", { projectPath, versioned });
 }
 
 export interface PullRequest {

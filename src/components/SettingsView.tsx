@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AiMode, AppConfig, ReportsConfig } from "../lib/config";
 import { openCapture, quickCaptureError, setQuickCaptureShortcut, playWaitSound } from "../lib/extras";
+import { applyPlannerVersioning } from "../lib/git";
 import { button, buttonPrimary, input, label } from "../lib/ui";
 import { isTabHidden, orderedTabs, setTabHidden } from "../lib/views";
 
@@ -84,6 +85,22 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
       // El intento fallido quitó el atajo anterior: se vuelve a poner el que estaba guardado.
       setQuickCaptureShortcut(config.shortcuts.quickCapture).catch(() => {});
     }
+  }
+
+  // Respaldo de `.planner/` en git: se decide proyecto por proyecto.
+  const backupProjects = config.projects.filter((p) => !p.hidden);
+  const [confirmingBackup, setConfirmingBackup] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+
+  function setBackup(projectPath: string, versioned: boolean) {
+    setConfirmingBackup(null);
+    setBackupError(null);
+    onChange({
+      ...config,
+      projects: config.projects.map((p) => (p.path === projectPath ? { ...p, versionPlanner: versioned } : p)),
+    });
+    // Se aplica ya, sin esperar a reabrir el proyecto.
+    applyPlannerVersioning(projectPath, versioned).catch((e) => setBackupError(String(e)));
   }
 
   function setReports(patch: Partial<ReportsConfig>) {
@@ -208,6 +225,65 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
             <span className="block text-xs text-stone-500">Dos tonos cortos. Al marcarlo suena una vez de prueba.</span>
           </span>
         </label>
+      </section>
+
+      <section className={panel}>
+        <h2 className={sectionTitle}>Respaldo en git</h2>
+        <p className="mb-2 max-w-2xl text-xs text-stone-500">
+          Tus tareas, tiempos, notas y pizarrones viven solo en este disco (carpeta <b>.planner/</b> de cada
+          proyecto) y git los ignora. Aquí puedes dejar que entren a git, proyecto por proyecto, para que viajen
+          con tus commits. Apagado mientras no lo marques.
+        </p>
+        {backupProjects.length === 0 && <p className="text-xs text-stone-500">No hay proyectos en la lista.</p>}
+        {backupProjects.map((project) => (
+          <div key={project.path}>
+            <label className={option} title={project.path}>
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-orange-700"
+                checked={project.versionPlanner === true || confirmingBackup === project.path}
+                onChange={(e) => {
+                  // Activarlo pide leer los riesgos primero; apagarlo es inmediato.
+                  if (e.target.checked) setConfirmingBackup(project.path);
+                  else setBackup(project.path, false);
+                }}
+              />
+              <span className="text-sm">{project.name}</span>
+            </label>
+            {confirmingBackup === project.path && (
+              <div className="mb-2 ml-5 max-w-2xl border border-amber-600 px-3 py-2 text-xs">
+                <p className="mb-1 font-bold text-amber-600">Antes de activarlo</p>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>
+                    Quien pueda ver el repositorio verá tus tareas, notas, tiempos y los nombres de tus sesiones. Si
+                    el repositorio es público, cualquiera.
+                  </li>
+                  <li>
+                    Git no olvida: lo que entra a un commit sigue en el historial aunque luego lo borres o apagues
+                    esto.
+                  </li>
+                  <li>
+                    Una clave pegada en una nota se sube con ella. La pestaña Git avisa en rojo si algún archivo
+                    parece traer una, pero es una sospecha por patrones: no lo detecta todo.
+                  </li>
+                  <li>
+                    Nunca entran los reportes (citan lo que le escribes a Claude) ni los archivos .env. Brakt no
+                    confirma ni sube nada: eso lo sigues haciendo tú.
+                  </li>
+                </ul>
+                <div className="mt-2 flex gap-2">
+                  <button className={buttonPrimary} onClick={() => setBackup(project.path, true)}>
+                    Entiendo, activar
+                  </button>
+                  <button className={button} onClick={() => setConfirmingBackup(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+        {backupError && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{backupError}</p>}
       </section>
 
       <section className={panel}>

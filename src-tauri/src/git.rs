@@ -70,6 +70,12 @@ pub struct GitOverview {
     pub branches: Vec<GitBranch>,
     /// `.planner/` ya entró a algún commit: ignorarlo no basta, hay que sacarlo del repositorio.
     pub planner_tracked: bool,
+    /// El usuario activó en Ajustes el respaldo de `.planner/` en git para este proyecto.
+    pub planner_versioned: bool,
+    /// Con el respaldo activado, otra regla (el `.gitignore` del proyecto) sigue ignorando `.planner/`.
+    pub planner_ignored: bool,
+    /// Archivos de `.planner/` cuyo contenido parece traer credenciales (solo si va a git).
+    pub planner_secrets: Vec<String>,
     /// Archivos con pinta de credenciales que git ya versiona (se suben con el próximo push).
     pub secrets_tracked: Vec<String>,
     /// Archivos con pinta de credenciales sin versionar y sin ignorar (entrarían con `git add`).
@@ -154,6 +160,98 @@ fn loose_secrets(status_text: &str) -> Vec<String> {
         .filter(|path| is_secret_name(path))
         .map(str::to_string)
         .collect()
+}
+
+/// Comienzos de llaves de servicios conocidos (GitHub, Anthropic, OpenAI, Slack, GitLab).
+const TOKEN_PREFIXES: [&str; 9] = [
+    "ghp_", "gho_", "ghs_", "github_pat_", "sk-ant-", "sk-proj-", "xoxb-", "xoxp-", "glpat-",
+];
+/// Palabras que, seguidas de `=` o `:` y un valor con pinta de clave, delatan una credencial.
+const SECRET_WORDS: [&str; 8] = [
+    "password", "passwd", "contraseña", "secret", "api_key", "apikey", "api-key", "token",
+];
+
+/// ¿El texto parece traer una credencial pegada? Es una sospecha, no una certeza: busca llaves
+/// privadas, llaves de servicios conocidos y cosas como `password = Abc123…`.
+fn looks_like_secret(text: &str) -> bool {
+    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY") {
+        return true;
+    }
+    let key_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    for prefix in TOKEN_PREFIXES {
+        for (at, _) in text.match_indices(prefix) {
+            if text[at + prefix.len()..].chars().take_while(|c| key_char(*c)).count() >= 20 {
+                return true;
+            }
+        }
+    }
+    // Llave de acceso de AWS: AKIA y 16 letras mayúsculas o números.
+    for (at, _) in text.match_indices("AKIA") {
+        let tail: Vec<char> = text[at + 4..].chars().take(16).collect();
+        if tail.len() == 16 && tail.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
+            return true;
+        }
+    }
+    text.lines().any(|line| {
+        let lower = line.to_lowercase();
+        SECRET_WORDS.iter().any(|word| {
+            let Some(at) = lower.find(word) else { return false };
+            let rest = &lower[at + word.len()..];
+            // El `=` o `:` tiene que venir enseguida (deja pasar `_key`, comillas y espacios).
+            let Some(sign) = rest.char_indices().take(8).find(|(_, c)| *c == '=' || *c == ':') else {
+                return false;
+            };
+            let value: String = rest[sign.0 + 1..]
+                .trim_start_matches([' ', '"', '\'', '`'])
+                .chars()
+                .take_while(|c| !c.is_whitespace() && !['"', '\'', '`', ','].contains(c))
+                .collect();
+            // Una clave real es larga y mezcla letras con números; una frase normal no.
+            value.chars().count() >= 12
+                && !value.starts_with("http")
+                && value.chars().any(|c| c.is_ascii_digit())
+                && value.chars().any(|c| c.is_ascii_alphabetic())
+        })
+    })
+}
+
+/// Archivos de `.planner/` cuyo texto parece traer credenciales (una nota con una clave pegada,
+/// por ejemplo). Los reportes no se miran: nunca se respaldan en git.
+fn planner_secrets(project_path: &str) -> Vec<String> {
+    const MAX_FILES: usize = 3000;
+    const MAX_BYTES: u64 = 2 * 1024 * 1024;
+    let root = std::path::Path::new(project_path).join(".planner");
+    let mut found = Vec::new();
+    let mut seen = 0;
+    let mut pending = vec![root.clone()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                if !(dir == root && entry.file_name() == "reportes") {
+                    pending.push(path);
+                }
+                continue;
+            }
+            seen += 1;
+            if seen > MAX_FILES || found.len() >= 20 {
+                return found;
+            }
+            if entry.metadata().map(|m| m.len() > MAX_BYTES).unwrap_or(true) {
+                continue;
+            }
+            // Un archivo que no es texto se salta, igual que uno que no se puede leer.
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            if looks_like_secret(&text) {
+                let relative = path.strip_prefix(project_path).unwrap_or(&path);
+                found.push(relative.to_string_lossy().replace('\\', "/").trim_start_matches('/').to_string());
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 /// Archivos con cambios sin confirmar, de la misma salida de `git status --porcelain=v2`.
@@ -271,6 +369,7 @@ pub fn git_overview(project_path: String) -> GitOverview {
     let status = parse_status(&status_text);
     let tracked = git(path, &["ls-files"]).unwrap_or_default();
     let planner_tracked = tracked.lines().any(|file| file.starts_with(".planner/"));
+    let planner_versioned = crate::project::planner_versioned(path);
     let secrets_tracked: Vec<String> = tracked
         .lines()
         .filter(|file| is_secret_name(file))
@@ -318,6 +417,16 @@ pub fn git_overview(project_path: String) -> GitOverview {
         commits,
         branches,
         planner_tracked,
+        planner_versioned,
+        planner_ignored: planner_versioned
+            && !planner_tracked
+            && git(path, &["check-ignore", "-q", ".planner/proyecto.json"]).is_some(),
+        // Solo importa lo que acaba en git: con el respaldo apagado y nada confirmado, no se mira.
+        planner_secrets: if planner_versioned || planner_tracked {
+            planner_secrets(path)
+        } else {
+            Vec::new()
+        },
         secrets_tracked,
         secrets_loose: loose_secrets(&status_text),
     }
@@ -437,6 +546,48 @@ mod tests {
             assert!(!is_secret_name(path), "{path}");
         }
         assert_eq!(loose_secrets("# branch.head main\n? .env\n? nota.txt\n1 .M x .env.local\n"), vec![".env"]);
+    }
+
+    #[test]
+    fn spots_text_that_looks_like_a_pasted_credential() {
+        for text in [
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNz\n-----END OPENSSH PRIVATE KEY-----",
+            "usa este: ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+            "ANTHROPIC=sk-ant-api03-abcdefghijklmnopqrstuvwx",
+            "aws AKIAIOSFODNN7EXAMPLE listo",
+            "DB_PASSWORD=Sup3rSecreta2026!",
+            "\"api_key\": \"a1b2c3d4e5f6g7h8\"",
+            "contraseña: Verano2026Largo",
+        ] {
+            assert!(looks_like_secret(text), "{text}");
+        }
+        for text in [
+            "Revisar el token: necesitamos renovarlo cada mes",
+            "password: pendiente",
+            "token: https://docs.ejemplo.com/auth2",
+            "La llave AKIA no es completa",
+            "ghp_corto",
+            "# Tarea\nCambiar la contraseña del servidor el 2026-01-05",
+            "{\"sessionId\":\"0b1c2d3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e\"}",
+        ] {
+            assert!(!looks_like_secret(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn scans_planner_files_but_not_reports() {
+        let root = std::env::temp_dir().join(format!("planner-secrets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(".planner/notas")).unwrap();
+        std::fs::create_dir_all(root.join(".planner/reportes/diario")).unwrap();
+        let key = "clave ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        std::fs::write(root.join(".planner/notas/servidor.md"), key).unwrap();
+        std::fs::write(root.join(".planner/notas/limpia.md"), "nada que esconder").unwrap();
+        std::fs::write(root.join(".planner/reportes/diario/hoy.md"), key).unwrap();
+        std::fs::write(root.join(".planner/notas/binario.bin"), [0xff_u8, 0xfe, 0x00]).unwrap();
+
+        assert_eq!(planner_secrets(&root.to_string_lossy()), vec![".planner/notas/servidor.md"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

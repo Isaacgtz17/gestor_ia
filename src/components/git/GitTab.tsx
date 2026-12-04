@@ -186,7 +186,11 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
   if (!overview.isRepo) return <p className="p-4 text-xs text-stone-500">Este proyecto no usa git.</p>;
 
   const { status, changes, commits, branches, plannerTracked, secretsTracked, secretsLoose } = overview;
-  const risky = plannerTracked || secretsTracked.length > 0 || secretsLoose.length > 0;
+  const { plannerVersioned, plannerIgnored, plannerSecrets } = overview;
+  // Con el respaldo activado en Ajustes, que `.planner/` esté en git es lo que se pidió.
+  const plannerLeaked = plannerTracked && !plannerVersioned;
+  const risky =
+    plannerLeaked || plannerIgnored || plannerSecrets.length > 0 || secretsTracked.length > 0 || secretsLoose.length > 0;
   const dirty = status.modified + status.untracked + status.conflicts;
   // Las ramas ya fusionadas son ruido: se esconden salvo que se pidan.
   const mergedCount = branches.filter((b) => b.merged && !b.current && !b.agent).length;
@@ -221,8 +225,20 @@ export default function GitTab({ projectPath }: { projectPath: string }) {
               <span className="text-amber-600">Sin ignorar, con pinta de credenciales:</span> {secretsLoose.join(", ")}
             </p>
           )}
-          {plannerTracked && (
-            <p title="Brakt ya ignora .planner/, pero lo que entró a un commit sigue en git. Pídele a un agente: git rm -r --cached .planner">
+          {plannerSecrets.length > 0 && (
+            <p title="El contenido parece traer una clave, contraseña o llave privada. Quítala del archivo antes de confirmar. Si ya se subió, cámbiala: borrarla después no la saca del historial.">
+              <span className="text-red-600">En .planner/, con pinta de credenciales dentro:</span>{" "}
+              {plannerSecrets.join(", ")}
+            </p>
+          )}
+          {plannerIgnored && (
+            <p title="Activaste el respaldo en Ajustes, pero otra regla sigue ignorando la carpeta. Quita «.planner/» del .gitignore del proyecto.">
+              <span className="text-amber-600">.planner/ no se está respaldando:</span> el .gitignore del proyecto lo
+              ignora.
+            </p>
+          )}
+          {plannerLeaked && (
+            <p title="Brakt ya ignora .planner/, pero lo que entró a un commit sigue en git. Pídele a un agente: git rm -r --cached .planner. Si lo quieres ahí a propósito, actívalo en Ajustes › Respaldo en git.">
               <span className="text-amber-600">.planner/ está dentro de git:</span> tus reportes y notas se suben
               con cada push.
             </p>

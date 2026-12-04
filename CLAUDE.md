@@ -90,6 +90,13 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   anota `.planner/`, `.env` y `.env.*` en `.git/info/exclude` (local, no toca el `.gitignore`).
   No deshace lo ya confirmado: la pestaña Git avisa en rojo si `.planner/` o archivos con pinta
   de credenciales (`is_secret_name`) están versionados o sin ignorar.
+- **Respaldo de `.planner/` en git (opcional)**: Ajustes › Respaldo en git, por proyecto, apagado
+  por defecto y con una lista de riesgos que hay que aceptar. Se guarda como `versionPlanner` en
+  la entrada del proyecto de `config.json` (campo extra; `project::planner_versioned`). Activado,
+  `private_exclude` quita `.planner/` de `.git/info/exclude` y deja fuera solo `.planner/reportes/`
+  y los `.env`. La pestaña Git revisa entonces el contenido de `.planner/` (`git::looks_like_secret`:
+  llaves privadas, llaves de servicios, `password=…`) y avisa en rojo; es una sospecha por
+  patrones, no una garantía. La app sigue sin confirmar ni subir nada.
 - **Aviso de cambios en el remoto**: `useRemoteNews` (en `Sidebar`) llama a `git_check_remote`
   (un `git fetch` + contar) para cada proyecto visible, de uno en uno, al arrancar y cada 10
   minutos; la barra lateral muestra `↓N` junto al proyecto. No hace pull: solo avisa.

@@ -104,20 +104,74 @@ fn with_worktrees_ignored(existing: &str) -> Option<String> {
     with_lines_ignored(existing, &[WORKTREES_IGNORE])
 }
 
-/// Al abrir un proyecto: anota en `.git/info/exclude` (solo local, no se versiona ni cambia el
-/// `.gitignore` del equipo) que git ignore `.planner/` y los `.env`. No afecta a lo que ya
-/// esté confirmado: eso lo avisa la pestaña Git. Sin git, o si falla, no pasa nada.
-pub fn ignore_private_files(project_path: &str) {
+/// Con el respaldo en git activado para un proyecto, `.planner/` deja de ignorarse, salvo los
+/// reportes: se pueden volver a generar y citan lo que le escribes a Claude. Los `.env` siguen fuera.
+const BACKUP_IGNORE: [&str; 4] = [".planner/reportes/", ".env", ".env.*", "!.env.example"];
+
+/// Campo de cada proyecto en `config.json` (entre los campos extra): respaldar `.planner/` en git.
+const BACKUP_FIELD: &str = "versionPlanner";
+
+/// ¿El usuario activó en Ajustes el respaldo de `.planner/` en git para este proyecto?
+/// Apagado por defecto y ante cualquier duda (sin configuración, proyecto que no está en la lista).
+pub fn planner_versioned(project_path: &str) -> bool {
+    let same = |a: &str, b: &str| {
+        let clean = |p: &str| p.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
+        clean(a) == clean(b)
+    };
+    crate::config::load_config()
+        .map(|config| {
+            config
+                .projects
+                .iter()
+                .any(|p| same(&p.path, project_path) && p.extra.get(BACKUP_FIELD) == Some(&serde_json::Value::Bool(true)))
+        })
+        .unwrap_or(false)
+}
+
+/// Contenido de `.git/info/exclude` según si `.planner/` se respalda en git, o `None` si ya está bien.
+fn private_exclude(existing: &str, versioned: bool) -> Option<String> {
+    if !versioned {
+        return with_lines_ignored(existing, &PRIVATE_IGNORE);
+    }
+    // Se quita la línea que escondía toda la carpeta; lo demás del archivo no se toca.
+    let kept: Vec<&str> = existing.lines().filter(|line| line.trim() != ".planner/").collect();
+    let mut without = kept.join("\n");
+    if !without.is_empty() {
+        without.push('\n');
+    }
+    let removed = kept.len() != existing.lines().count();
+    match with_lines_ignored(&without, &BACKUP_IGNORE) {
+        Some(text) => Some(text),
+        None => removed.then_some(without),
+    }
+}
+
+/// Escribe `.git/info/exclude` (solo local, no se versiona ni cambia el `.gitignore` del equipo).
+/// No afecta a lo que ya esté confirmado: eso lo avisa la pestaña Git. Sin git no pasa nada.
+fn write_private_exclude(project_path: &str, versioned: bool) -> Result<(), String> {
     let git = Path::new(project_path).join(".git");
     if !git.is_dir() {
-        return;
+        return Ok(());
     }
     let exclude = git.join("info").join("exclude");
     let existing = fs::read_to_string(&exclude).unwrap_or_default();
-    if let Some(text) = with_lines_ignored(&existing, &PRIVATE_IGNORE) {
-        let _ = fs::create_dir_all(git.join("info"));
-        let _ = write_atomic(&exclude, text.as_bytes());
+    match private_exclude(&existing, versioned) {
+        Some(text) => write_atomic(&exclude, text.as_bytes()),
+        None => Ok(()),
     }
+}
+
+/// Al abrir un proyecto: que git ignore los `.env` y, salvo que el usuario haya activado el
+/// respaldo en Ajustes, también `.planner/`. Si falla, no pasa nada.
+pub fn ignore_private_files(project_path: &str) {
+    let _ = write_private_exclude(project_path, planner_versioned(project_path));
+}
+
+/// Al cambiar el respaldo en Ajustes: se aplica al momento, sin esperar a reabrir el proyecto.
+/// El valor llega del frontend porque la configuración puede no haberse guardado todavía.
+#[tauri::command]
+pub fn apply_planner_versioning(project_path: String, versioned: bool) -> Result<(), String> {
+    write_private_exclude(&project_path, versioned)
 }
 
 /// Antes de abrir un agente aislado: anota en `.git/info/exclude` (solo local, no se versiona)
@@ -262,6 +316,26 @@ mod tests {
         let text = with_lines_ignored(".env\n", &PRIVATE_IGNORE).unwrap();
         assert_eq!(text, ".env\n.planner/\n.env.*\n!.env.example\n");
         assert!(with_lines_ignored(&text, &PRIVATE_IGNORE).is_none());
+    }
+
+    #[test]
+    fn backup_stops_ignoring_planner_but_keeps_reports_and_env_out() {
+        // Venía de estar ignorado: se quita solo esa línea y se conserva lo ajeno.
+        let before = "# mío\n*.log\n.planner/\n.env\n.env.*\n!.env.example\n";
+        let on = private_exclude(before, true).unwrap();
+        assert_eq!(on, "# mío\n*.log\n.env\n.env.*\n!.env.example\n.planner/reportes/\n");
+        assert!(private_exclude(&on, true).is_none());
+
+        // Al apagarlo, toda la carpeta vuelve a ignorarse.
+        let off = private_exclude(&on, false).unwrap();
+        assert!(off.lines().any(|line| line == ".planner/"));
+        assert!(private_exclude(&off, false).is_none());
+
+        // Un archivo vacío queda con lo mínimo.
+        assert_eq!(
+            private_exclude("", true).unwrap(),
+            ".planner/reportes/\n.env\n.env.*\n!.env.example\n"
+        );
     }
 
     #[test]
