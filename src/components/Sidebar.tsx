@@ -14,6 +14,7 @@ import { useRemoteNews } from "../lib/gitRemote";
 import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { loadCollapsed, saveCollapsed, shortTitle } from "../lib/paneTitle";
+import { clampSidebarWidth, loadSidebarWidth, saveSidebarWidth, SIDEBAR_DEFAULT } from "../lib/sidebarWidth";
 import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
@@ -82,6 +83,24 @@ export default function Sidebar({
       return next;
     });
   }
+  /** Ancho de la barra: se cambia arrastrando su borde derecho. */
+  const [width, setWidth] = useState(loadSidebarWidth);
+  const resizing = useRef(false);
+  /** Menú de clic derecho de un proyecto (las acciones que antes eran botones). */
+  const [menu, setMenu] = useState<{ x: number; y: number; project: ProjectEntry } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("blur", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
   /** Aviso corto bajo la lista (p. ej. un proyecto sin git no admite agentes aislados). */
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -275,9 +294,33 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-900">
+    <aside
+      style={{ width }}
+      className="relative flex shrink-0 flex-col border-r border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-900"
+    >
+      {/* Borde derecho: arrastrar cambia el ancho; doble clic lo devuelve al de fábrica. */}
+      <div
+        title="Arrastra para cambiar el ancho · Doble clic: ancho normal"
+        className="absolute top-0 -right-0.5 bottom-0 z-20 w-1.5 cursor-col-resize hover:bg-orange-700/60"
+        onPointerDown={(e) => {
+          resizing.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (resizing.current) setWidth(clampSidebarWidth(e.clientX));
+        }}
+        onPointerUp={(e) => {
+          if (!resizing.current) return;
+          resizing.current = false;
+          saveSidebarWidth(clampSidebarWidth(e.clientX));
+        }}
+        onDoubleClick={() => {
+          setWidth(SIDEBAR_DEFAULT);
+          saveSidebarWidth(SIDEBAR_DEFAULT);
+        }}
+      />
       <div className="flex items-center border-b border-stone-300 dark:border-stone-700">
-        <span className="flex-1 px-3 py-2 text-sm font-bold tracking-widest whitespace-nowrap text-orange-800 dark:text-orange-500">
+        <span className="min-w-0 flex-1 truncate px-3 py-2 text-sm font-bold tracking-widest whitespace-nowrap text-orange-800 dark:text-orange-500">
           [ BRAKT ]
         </span>
         {attention.length > 0 && (
@@ -329,8 +372,12 @@ export default function Sidebar({
             return (
               <SortableProject key={project.path} id={project.path}>
               <div
-                title="Arrastra para cambiar el orden"
+                title="Clic derecho: más acciones · Arrastra para cambiar el orden"
                 className={`group flex ${project.hidden ? "opacity-50" : ""}`}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ x: e.clientX, y: e.clientY, project });
+                }}
               >
                 <button
                   title={project.path}
@@ -369,29 +416,9 @@ export default function Sidebar({
                     {folded ? `▸ ${panes.length}` : "▾"}
                   </button>
                 )}
+                {/* Solo queda a la vista la acción de todos los días; el resto va en el clic derecho. */}
                 <button
-                  title={project.hidden ? "Mostrar proyecto" : "Ocultar proyecto"}
-                  className="hidden w-7 shrink-0 text-stone-500 hover:bg-stone-300 hover:text-stone-900 group-hover:block dark:hover:bg-stone-800 dark:hover:text-stone-100"
-                  onClick={() => onSetHidden(project.path, !project.hidden)}
-                >
-                  {project.hidden ? "+" : "×"}
-                </button>
-                <button
-                  title="Nueva terminal en este proyecto (Alt+T en el proyecto abierto)"
-                  className="hidden w-7 shrink-0 text-stone-500 hover:bg-stone-300 hover:text-stone-900 group-hover:block dark:hover:bg-stone-800 dark:hover:text-stone-100"
-                  onClick={() => newShell(project)}
-                >
-                  ›
-                </button>
-                <button
-                  title="Agente aislado: trabaja en su propia copia para no chocar con otros agentes (Alt+A en el proyecto abierto)"
-                  className="hidden w-7 shrink-0 text-orange-700 hover:bg-stone-300 group-hover:block dark:text-orange-500 dark:hover:bg-stone-800"
-                  onClick={() => newIsolatedAgent(project)}
-                >
-                  ⑂
-                </button>
-                <button
-                  title="Nuevo agente en este proyecto (Alt+N en el proyecto abierto)"
+                  title="Nuevo agente en este proyecto (Alt+N en el proyecto abierto) · Clic derecho: más acciones"
                   className="hidden w-7 shrink-0 text-orange-700 hover:bg-stone-300 group-hover:block dark:text-orange-500 dark:hover:bg-stone-800"
                   onClick={() => newAgent(project)}
                 >
@@ -465,6 +492,48 @@ export default function Sidebar({
           )}
         </section>
       </nav>
+
+      {menu && (
+        <div
+          className="fixed z-30 w-56 border border-stone-400 bg-stone-100 py-1 text-xs shadow-lg dark:border-stone-600 dark:bg-stone-900"
+          style={{
+            left: Math.max(4, Math.min(menu.x, window.innerWidth - 228)),
+            top: Math.max(4, Math.min(menu.y, window.innerHeight - 130)),
+          }}
+          // Que el clic dentro del menú no lo cierre antes de ejecutar la opción.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setMenu(null)}
+        >
+          {(
+            [
+              ["✳ Nuevo agente", "Alt+N", () => newAgent(menu.project)],
+              ["⑂ Agente aislado", "Alt+A", () => newIsolatedAgent(menu.project)],
+              ["› Nueva terminal", "Alt+T", () => newShell(menu.project)],
+              [
+                menu.project.hidden ? "+ Mostrar proyecto" : "× Ocultar proyecto",
+                "",
+                () => onSetHidden(menu.project.path, !menu.project.hidden),
+              ],
+            ] as const
+          ).map(([label, keys, run]) => (
+            <button
+              key={label}
+              title={
+                label.startsWith("⑂")
+                  ? "Trabaja en su propia copia para no chocar con otros agentes"
+                  : keys
+                    ? "El atajo vale en el proyecto abierto"
+                    : undefined
+              }
+              className={`flex w-full justify-between px-3 py-1 text-left ${itemIdle}`}
+              onClick={run}
+            >
+              <span>{label}</span>
+              <span className="text-[10px] text-stone-500">{keys}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {timer && (
         <div className="flex items-stretch border-t border-orange-600 bg-orange-700 text-white">

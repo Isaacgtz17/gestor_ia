@@ -140,6 +140,10 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
 - **Atajos con Alt** (en `Sidebar.tsx`, fase de captura para ganarle a la terminal): Alt+1…9
   panel del proyecto, Alt+N agente nuevo, Alt+A agente aislado, Alt+T terminal nueva, Alt+E siguiente agente que espera o que terminó sin que lo hayas visto, Alt+↑/↓
   cambiar de proyecto (salvo en el editor de notas, donde mueve el renglón). Con Ctrl no cuentan (sería AltGr).
+- **Barra lateral**: su ancho se cambia arrastrando el borde derecho (`lib/sidebarWidth.ts`,
+  `brakt.sidebarWidth` en el `localStorage`; doble clic lo restablece). Cada proyecto muestra solo
+  `✳` al pasar el ratón; agente aislado, terminal y ocultar van en su menú de clic derecho. Los
+  paneles de un proyecto se pliegan con `▾` (`brakt.collapsed`). No volver a llenar la fila de botones.
 - **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
   lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.
 - **Editar `terminals.tsx` con la app abierta** rompe la recarga en caliente (pantalla en
