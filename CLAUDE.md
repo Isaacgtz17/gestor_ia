@@ -153,7 +153,10 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   propia llega por `__APP_VERSION__` (`define` en `vite.config.ts`, de `npm_package_version`).
   Al publicar: subir la versión en `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`
   y `tauri.conf.json`, y etiquetar `vX.Y.Z`; si la etiqueta no tiene esa forma, nadie recibe aviso.
-- **Instalador en español**: `bundle.windows` en `tauri.conf.json` (WiX `es-ES`, NSIS `Spanish`).
+- **Instalador**: el `.msi` sale en español (`bundle.windows.wix` en `tauri.conf.json`). El `.exe`
+  (NSIS) se queda en inglés a propósito: con `languages: ["Spanish"]` Windows Defender lo borraba
+  al descargarlo (`Trojan:Win32/Wacatac.B!ml`, falso positivo). Antes de publicar, escanear el
+  `.exe` con `MpCmdRun.exe -Scan -ScanType 3 -File <ruta> -DisableRemediation`.
 - **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
   lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.
 - **Editar `terminals.tsx` con la app abierta** rompe la recarga en caliente (pantalla en

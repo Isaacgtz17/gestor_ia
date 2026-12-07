@@ -40,8 +40,7 @@
     "active": true,
     "targets": ["msi", "nsis"],
     "windows": {
-      "wix": { "language": "es-ES" },
-      "nsis": { "languages": ["Spanish"] }
+      "wix": { "language": "es-ES" }
     },
     "icon": [
       "icons/32x32.png",
