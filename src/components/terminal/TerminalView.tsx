@@ -219,6 +219,8 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
     // cuántos renglones caben. Si el margen estuviera en el mismo, sobraría un renglón y la
     // última línea quedaría tapada por el panel de abajo.
     <div
+      // Soltar un archivo aquí escribe su ruta (ver `lib/fileDrop.ts`).
+      data-terminal-id={terminal.id}
       className="absolute inset-0 px-1 pt-1 pb-1.5"
       style={{ display: visible ? "block" : "none", background: THEME.background }}
     >

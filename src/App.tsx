@@ -22,6 +22,7 @@ import {
   setProjectHidden,
   watchProject,
 } from "./lib/projects";
+import { useFileDrop } from "./lib/fileDrop";
 import { assignColors, colorsByPath } from "./lib/projectColor";
 import { applyTheme } from "./lib/theme";
 import { GLOBAL_VIEWS, moveTab, visibleTabs, type ActiveView } from "./lib/views";
@@ -40,6 +41,8 @@ const LAST_PROJECT_KEY = "brakt.lastProject";
 function AppShell() {
   const { deskTerminals, maximized, setMaximized, setDesk, openTerminal } = useTerminals();
   const [searching, setSearching] = useState(false);
+  // Soltar archivos sobre una terminal escribe su ruta.
+  useFileDrop();
 
   // Ctrl+K abre la búsqueda global desde cualquier parte, incluso con el foco en una terminal.
   useEffect(() => {

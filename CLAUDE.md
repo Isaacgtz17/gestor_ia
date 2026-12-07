@@ -157,6 +157,10 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   proyectos del mismo tono. Doble clic en un proyecto pliega o despliega sus paneles.
   Es una franja a la izquierda: en la barra lateral (proyecto y sus paneles), en el
   encabezado de cada panel (`TerminalDock` recibe `colors`) y junto al nombre en `ProjectTabs`.
+- **Soltar archivos en una terminal** (`lib/fileDrop.ts`): escribe la ruta, sin Enter. Tauri
+  intercepta el arrastre (`onDragDropEvent`; el navegador no da rutas reales) y da el punto en
+  píxeles físicos; se busca debajo el recuadro `data-terminal-id` de `TerminalView`. Vale también
+  para la terminal de la pestaña Git. No poner `dragDropEnabled: false`: se perderían las rutas.
 - **Aviso de inactividad de Claude**: "Claude is waiting for your input" (`idle_prompt`) no es una
   pregunta; `hooks::is_idle_notice` lo descarta para que el agente no quede en "espera" ni
   parpadee la barra de tareas. Solo cuentan como espera los permisos y las preguntas.
