@@ -1,9 +1,9 @@
 // Soltar archivos sobre una terminal escribe su ruta, como en la terminal de Windows. Tauri
 // intercepta el arrastre (el navegador no da rutas reales) y avisa con las rutas y el punto
-// donde se soltó; aquí se busca qué terminal hay debajo y se le escribe el texto, sin Enter.
+// donde se soltó; aquí se busca qué terminal hay debajo y se le pega el texto, sin Enter.
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect } from "react";
-import { typeInTerminal } from "./terminals";
+import { pasteInTerminal } from "./terminals";
 
 /** Atributo que marca en la página el recuadro de cada terminal (ver `TerminalView`). */
 export const TERMINAL_ATTR = "data-terminal-id";
@@ -32,7 +32,8 @@ export function useFileDrop() {
       const { x, y } = event.payload.position;
       const under = document.elementFromPoint(x / scale, y / scale);
       const id = under?.closest(`[${TERMINAL_ATTR}]`)?.getAttribute(TERMINAL_ATTR);
-      if (id) typeInTerminal(id, text);
+      // Como un pegado, no como teclas: así Claude Code trata la ruta de una imagen como adjunto.
+      if (id) pasteInTerminal(id, text);
     });
     return () => {
       stop.then((off) => off()).catch(() => {});

@@ -12,6 +12,7 @@ import {
   ptyResize,
   ptySpawn,
   ptyWrite,
+  registerTerminalPaster,
   registerTerminalSender,
   type PtyOutput,
   type TerminalTab,
@@ -172,6 +173,8 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
     const unregisterSender = registerTerminalSender(terminal.id, (text) => {
       if (spawned) ptyWrite(ptyId, text).catch(() => {});
     });
+    // Pegar desde fuera (archivos soltados): xterm lo envía como pegado si el programa lo pide.
+    const unregisterPaster = registerTerminalPaster(terminal.id, (text) => term.paste(text));
 
     // Copiar y pegar como en una terminal de Windows.
     term.attachCustomKeyEventHandler((event) => {
@@ -198,6 +201,7 @@ export default function TerminalView({ terminal, visible, focused }: Props) {
       screenSubscription?.dispose();
       dataSubscription.dispose();
       unregisterSender();
+      unregisterPaster();
       unlisteners.forEach((promise) => promise.then((stop) => stop()));
       if (spawned) ptyKill(ptyId).catch(() => {});
       term.dispose();

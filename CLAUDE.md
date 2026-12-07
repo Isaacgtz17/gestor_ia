@@ -157,7 +157,8 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   proyectos del mismo tono. Doble clic en un proyecto pliega o despliega sus paneles.
   Es una franja a la izquierda: en la barra lateral (proyecto y sus paneles), en el
   encabezado de cada panel (`TerminalDock` recibe `colors`) y junto al nombre en `ProjectTabs`.
-- **Soltar archivos en una terminal** (`lib/fileDrop.ts`): escribe la ruta, sin Enter. Tauri
+- **Soltar archivos en una terminal** (`lib/fileDrop.ts`): pega la ruta, sin Enter (con
+  `term.paste`, no como teclas: así Claude Code convierte una imagen en `[Image #N]`). Tauri
   intercepta el arrastre (`onDragDropEvent`; el navegador no da rutas reales) y da el punto en
   píxeles físicos; se busca debajo el recuadro `data-terminal-id` de `TerminalView`. Vale también
   para la terminal de la pestaña Git. No poner `dragDropEnabled: false`: se perderían las rutas.

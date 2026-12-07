@@ -375,6 +375,28 @@ export function typeInTerminal(terminalId: string, text: string): boolean {
   return true;
 }
 
+const pasters = new Map<string, (text: string) => void>();
+
+/** Lo registra cada terminal: pega texto como lo haría Ctrl+V. */
+export function registerTerminalPaster(terminalId: string, paste: (text: string) => void): () => void {
+  pasters.set(terminalId, paste);
+  return () => {
+    if (pasters.get(terminalId) === paste) pasters.delete(terminalId);
+  };
+}
+
+/**
+ * Pega texto en una terminal abierta, igual que Ctrl+V: el programa de dentro lo recibe como un
+ * pegado y no como teclas sueltas (Claude Code convierte así la ruta de una imagen en un adjunto
+ * que se borra de un golpe).
+ */
+export function pasteInTerminal(terminalId: string, text: string): boolean {
+  const paste = pasters.get(terminalId);
+  if (!paste) return false;
+  paste(text);
+  return true;
+}
+
 // ---- Comandos del PTY (ver src-tauri/src/pty.rs) ----
 
 export interface PtyOutput {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 // El módulo importa la API de Tauri, que no existe fuera de la app.
 vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({}) }));
-vi.mock("./terminals", () => ({ typeInTerminal: () => true }));
+vi.mock("./terminals", () => ({ pasteInTerminal: () => true }));
 
 import { pathsToText, quotePath } from "./fileDrop";
 
