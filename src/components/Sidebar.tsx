@@ -71,7 +71,7 @@ function SortableProject({ id, color, children }: { id: string; color: string; c
         zIndex: drag.isDragging ? 10 : undefined,
         opacity: drag.isDragging ? 0.7 : undefined,
         // Franja con el color del proyecto: abarca su renglón y los de sus paneles.
-        borderLeft: `3px solid ${color}`,
+        borderLeft: `4px solid ${color}`,
       }}
       // La línea naranja marca dónde quedará el proyecto al soltarlo.
       className={drop.isOver && !drag.isDragging ? "shadow-[0_-2px_0_0_#c2410c]" : ""}
@@ -447,9 +447,10 @@ export default function Sidebar({
                 }}
               >
                 <button
-                  title={project.path}
+                  title={`${project.path}${panes.length > 0 ? " · Doble clic: plegar o desplegar sus paneles" : ""}`}
                   className={`${itemBase} ${isActive ? itemActive : itemIdle}`}
                   onClick={() => onSelect({ kind: "project", path: project.path })}
+                  onDoubleClick={() => panes.length > 0 && toggleCollapsed(project.path)}
                 >
                   {project.name}
                   {remoteNews[project.path] > 0 && (

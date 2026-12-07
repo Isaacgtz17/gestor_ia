@@ -149,9 +149,11 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   apagado por defecto) al cambiar de proyecto se pliegan los demás.
   Cada panel listado tiene `×` al pasar el ratón; una terminal o un agente que trabaja piden un
   segundo clic ("¿cerrar?").
-- **Color por proyecto** (`lib/projectColor.ts`): sale solo de la ruta (paleta fija, sin naranja)
-  y se cambia en el clic derecho del proyecto (`color` en su entrada de `config.json`, campo
-  extra). Es una franja a la izquierda: en la barra lateral (proyecto y sus paneles), en el
+- **Color por proyecto** (`lib/projectColor.ts`): paleta fija de 8 colores bien separados (sin
+  naranja). `assignColors` (efecto en `App.tsx`) da a cada proyecto sin color el menos usado y lo
+  guarda como `color` en su entrada de `config.json` (campo extra), para que no se repitan; se
+  cambia en el clic derecho del proyecto. No volver al color por hash de la ruta: daba varios
+  proyectos del mismo tono. Doble clic en un proyecto pliega o despliega sus paneles. Es una franja a la izquierda: en la barra lateral (proyecto y sus paneles), en el
   encabezado de cada panel (`TerminalDock` recibe `colors`) y junto al nombre en `ProjectTabs`.
 - **Aviso de inactividad de Claude**: "Claude is waiting for your input" (`idle_prompt`) no es una
   pregunta; `hooks::is_idle_notice` lo descarta para que el agente no quede en "espera" ni

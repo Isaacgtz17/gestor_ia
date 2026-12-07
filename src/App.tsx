@@ -22,7 +22,7 @@ import {
   setProjectHidden,
   watchProject,
 } from "./lib/projects";
-import { colorsByPath } from "./lib/projectColor";
+import { assignColors, colorsByPath } from "./lib/projectColor";
 import { applyTheme } from "./lib/theme";
 import { GLOBAL_VIEWS, moveTab, visibleTabs, type ActiveView } from "./lib/views";
 
@@ -105,6 +105,12 @@ function AppShell() {
   useEffect(() => {
     if (loaded) localStorage.setItem(LAST_PROJECT_KEY, activePath ?? "");
   }, [loaded, activePath]);
+
+  // Cada proyecto recibe un color propio la primera vez que aparece (y queda guardado).
+  useEffect(() => {
+    const colored = config && assignColors(config);
+    if (colored) updateConfig(colored);
+  }, [config]);
 
   // Sonido opcional (Ajustes) cuando un agente pasa a esperar respuesta.
   const waitSound = config?.waitSound === true;
