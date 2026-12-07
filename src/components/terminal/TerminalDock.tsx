@@ -82,6 +82,8 @@ interface Props {
   projectName: string | null;
   /** El panel ocupa toda el área de trabajo (modo escritorio). */
   fill: boolean;
+  /** Color de cada proyecto, por su ruta: marca de quién es cada panel. */
+  colors: Record<string, string>;
 }
 
 /** Menú para agregar paneles. `pane` es el panel sobre el que se hizo clic derecho, si lo hubo. */
@@ -103,7 +105,12 @@ interface Target {
  * los divisores se arrastran, y hay modo de uno a la vez. Al pasar a otra vista
  * (Tareas, Timeline…) el escritorio se oculta, pero las terminales siguen corriendo.
  */
-export default function TerminalDock({ projectPath, projectName, fill }: Props) {
+export default function TerminalDock({ projectPath, projectName, fill, colors }: Props) {
+  /** Franja con el color del proyecto del panel (también en los traídos de otro proyecto). */
+  const stripe = (pane: TerminalTab) =>
+    pane.projectPath && colors[pane.projectPath]
+      ? { borderLeft: `3px solid ${colors[pane.projectPath]}` }
+      : undefined;
   const {
     terminals,
     deskTerminals,
@@ -362,6 +369,7 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
             <div
               key={t.id}
               onContextMenu={(e) => showMenu(e, t)}
+              style={stripe(t)}
               className={`flex shrink-0 items-center border-r border-stone-800 ${
                 t.id === activeId ? "bg-stone-950 text-orange-400" : "text-stone-400"
               }`}
@@ -479,6 +487,7 @@ ${t.projectPath}` : t.title}
               {mosaic && (
                 <div
                   onContextMenu={(e) => showMenu(e, t)}
+                  style={stripe(t)}
                   // Mismo fondo que la terminal: el encabezado no debe verse como una franja aparte.
                   className={`flex shrink-0 items-center bg-stone-950 text-[11px] ${
                     t.id === activeId ? "text-orange-400" : "text-stone-600"

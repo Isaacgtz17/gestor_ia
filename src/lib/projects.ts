@@ -86,6 +86,14 @@ export function moveProject(config: AppConfig, fromPath: string, toPath: string)
   return { ...config, projects, projectOrder: "manual" };
 }
 
+/** Cambia el color con el que se reconoce un proyecto. */
+export function setProjectColor(config: AppConfig, path: string, color: string): AppConfig {
+  return {
+    ...config,
+    projects: config.projects.map((p) => (p.path === path ? { ...p, color } : p)),
+  };
+}
+
 export function setProjectHidden(config: AppConfig, path: string, hidden: boolean): AppConfig {
   return {
     ...config,

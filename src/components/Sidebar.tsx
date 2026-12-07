@@ -14,6 +14,7 @@ import { useRemoteNews } from "../lib/gitRemote";
 import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { loadCollapsed, saveCollapsed, shortTitle } from "../lib/paneTitle";
+import { PROJECT_COLORS, projectColor } from "../lib/projectColor";
 import { openInBrowser } from "../lib/git";
 import {
   clampSidebarWidth,
@@ -38,6 +39,8 @@ interface Props {
   onSetHidden: (path: string, hidden: boolean) => void;
   /** Mueve un proyecto al lugar de otro (arrastrar y soltar). */
   onMove: (fromPath: string, toPath: string) => void;
+  /** Cambia el color con el que se reconoce un proyecto. */
+  onSetColor: (path: string, color: string) => void;
   /** Al cambiar de proyecto, plegar los paneles de los demás (Ajustes). */
   autoFold: boolean;
   /** Preguntar a GitHub una vez al día si hay versión nueva (Ajustes). */
@@ -51,7 +54,7 @@ const iconButton = "flex-1 py-1.5 text-center text-sm";
 const sectionTitle = "px-3 pb-1 text-[11px] uppercase tracking-widest text-stone-500";
 
 /** Fila de proyecto (con sus agentes) que se puede arrastrar y sirve de destino para soltar otra. */
-function SortableProject({ id, children }: { id: string; children: ReactNode }) {
+function SortableProject({ id, color, children }: { id: string; color: string; children: ReactNode }) {
   const drag = useDraggable({ id });
   const drop = useDroppable({ id });
   return (
@@ -67,6 +70,8 @@ function SortableProject({ id, children }: { id: string; children: ReactNode }) 
         position: "relative",
         zIndex: drag.isDragging ? 10 : undefined,
         opacity: drag.isDragging ? 0.7 : undefined,
+        // Franja con el color del proyecto: abarca su renglón y los de sus paneles.
+        borderLeft: `3px solid ${color}`,
       }}
       // La línea naranja marca dónde quedará el proyecto al soltarlo.
       className={drop.isOver && !drag.isDragging ? "shadow-[0_-2px_0_0_#c2410c]" : ""}
@@ -85,6 +90,7 @@ export default function Sidebar({
   onAddFolder,
   onSetHidden,
   onMove,
+  onSetColor,
   autoFold,
   checkUpdates,
 }: Props) {
@@ -132,10 +138,12 @@ export default function Sidebar({
     const timer = window.setTimeout(() => setNotice(null), 6000);
     return () => window.clearTimeout(timer);
   }, [notice]);
-  const { terminals, activeId, maximized, openTerminal, setActiveId, renameTerminal } = useTerminals();
+  const { terminals, activeId, maximized, openTerminal, closeTerminal, setActiveId, renameTerminal } = useTerminals();
   const agentInfo = useAgentInfo();
   /** Agente al que se le está cambiando el nombre (doble clic). */
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+  /** Panel cuyo cierre espera un segundo clic (terminales y agentes que están trabajando). */
+  const [closing, setClosing] = useState<string | null>(null);
 
   /** Agentes (sesiones de Claude abiertas) de un proyecto. */
   const agentsOf = (path: string) => terminals.filter((t) => isAgent(t) && t.projectPath === path);
@@ -429,7 +437,7 @@ export default function Sidebar({
             const waitingHere = panes.filter((t) => isAgent(t) && infoOf(t)?.state === "waiting").length;
             const doneHere = panes.some((t) => isAgent(t) && isUnseenDone(t));
             return (
-              <SortableProject key={project.path} id={project.path}>
+              <SortableProject key={project.path} id={project.path} color={projectColor(project)}>
               <div
                 title="Clic derecho: más acciones · Arrastra para cambiar el orden"
                 className={`group flex ${project.hidden ? "opacity-50" : ""}`}
@@ -488,7 +496,11 @@ export default function Sidebar({
                 const isCurrent = isActive && maximized && agent.id === activeId;
                 const info = isAgent(agent) ? infoOf(agent) : undefined;
                 return (
-                  <div key={agent.id} className="flex">
+                  <div
+                    key={agent.id}
+                    className="group/pane flex"
+                    onMouseLeave={() => closing === agent.id && setClosing(null)}
+                  >
                     {renaming?.id === agent.id ? (
                       <input
                         autoFocus
@@ -533,6 +545,36 @@ export default function Sidebar({
                         )}
                       </button>
                     )}
+                    {renaming?.id !== agent.id &&
+                      (() => {
+                        // Lo que se perdería sin aviso pide un segundo clic.
+                        const risky = agent.kind === "shell" || info?.state === "working";
+                        const asking = closing === agent.id;
+                        return (
+                          <button
+                            title={
+                              agent.kind === "doc"
+                                ? "Cerrar este panel"
+                                : isAgent(agent)
+                                  ? "Cerrar este agente (su sesión se puede reanudar desde Sesiones)"
+                                  : "Cerrar esta terminal (termina lo que esté corriendo)"
+                            }
+                            className={`shrink-0 px-1.5 text-xs whitespace-nowrap hover:bg-stone-300 hover:text-red-500 dark:hover:bg-stone-800 ${
+                              asking ? "text-red-500" : "hidden text-stone-500 group-hover/pane:block"
+                            }`}
+                            onClick={() => {
+                              if (risky && !asking) {
+                                setClosing(agent.id);
+                                return;
+                              }
+                              setClosing(null);
+                              closeTerminal(agent.id);
+                            }}
+                          >
+                            {asking ? "¿cerrar?" : "×"}
+                          </button>
+                        );
+                      })()}
                   </div>
                 );
               })}
@@ -557,7 +599,7 @@ export default function Sidebar({
           className="fixed z-30 w-56 border border-stone-400 bg-stone-100 py-1 text-xs shadow-lg dark:border-stone-600 dark:bg-stone-900"
           style={{
             left: Math.max(4, Math.min(menu.x, window.innerWidth - 228)),
-            top: Math.max(4, Math.min(menu.y, window.innerHeight - 130)),
+            top: Math.max(4, Math.min(menu.y, window.innerHeight - 170)),
           }}
           // Que el clic dentro del menú no lo cierre antes de ejecutar la opción.
           onPointerDown={(e) => e.stopPropagation()}
@@ -591,6 +633,21 @@ export default function Sidebar({
               <span className="text-[10px] text-stone-500">{keys}</span>
             </button>
           ))}
+          <div
+            title="Color para reconocer este proyecto: su franja aquí y en sus paneles"
+            className="mt-1 flex items-center gap-1.5 border-t border-stone-300 px-3 pt-2 pb-1 dark:border-stone-700"
+          >
+            {PROJECT_COLORS.map((color) => (
+              <button
+                key={color}
+                className={`h-4 w-4 shrink-0 ${
+                  projectColor(menu.project) === color ? "outline outline-2 outline-offset-1 outline-stone-500" : ""
+                }`}
+                style={{ background: color }}
+                onClick={() => onSetColor(menu.project.path, color)}
+              />
+            ))}
+          </div>
         </div>
       )}
 

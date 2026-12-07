@@ -11,6 +11,8 @@ export interface ProjectEntry {
   hidden: boolean;
   /** Respaldar `.planner/` en git (se activa en Ajustes). Apagado por defecto. */
   versionPlanner?: boolean;
+  /** Color elegido a mano para reconocer el proyecto (ver `lib/projectColor.ts`). */
+  color?: string;
 }
 
 /** Uso de IA en los reportes: nunca, solo al pedirlo con el botón, o en cada reporte. */

@@ -147,6 +147,18 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   Alt+B la esconde entera (`brakt.sidebarHidden`): queda una tira delgada que sigue avisando; el
   componente no se desmonta, porque ahí viven los atajos con Alt. Con `config.autoFold` (Ajustes,
   apagado por defecto) al cambiar de proyecto se pliegan los demás.
+  Cada panel listado tiene `×` al pasar el ratón; una terminal o un agente que trabaja piden un
+  segundo clic ("¿cerrar?").
+- **Color por proyecto** (`lib/projectColor.ts`): sale solo de la ruta (paleta fija, sin naranja)
+  y se cambia en el clic derecho del proyecto (`color` en su entrada de `config.json`, campo
+  extra). Es una franja a la izquierda: en la barra lateral (proyecto y sus paneles), en el
+  encabezado de cada panel (`TerminalDock` recibe `colors`) y junto al nombre en `ProjectTabs`.
+- **Aviso de inactividad de Claude**: "Claude is waiting for your input" (`idle_prompt`) no es una
+  pregunta; `hooks::is_idle_notice` lo descarta para que el agente no quede en "espera" ni
+  parpadee la barra de tareas. Solo cuentan como espera los permisos y las preguntas.
+- **Sesión de Claude dentro de `tauri dev`**: si se trabaja en este repositorio desde un panel de
+  la app en modo desarrollo, cada cambio en `src-tauri/` (y varios en `src/`) reinicia la app y
+  corta la sesión a media tarea. Para trabajar en Brakt, usar la versión instalada.
 - **Aviso de versión nueva**: `lib/updates.ts` pregunta a la API de GitHub por la última release
   15 s tras arrancar y cada 24 h, y la barra lateral muestra `↑ x.y.z` (clic abre la página; no
   descarga ni instala). Se apaga con `config.checkUpdates: false` (Ajustes › Avisos). La versión

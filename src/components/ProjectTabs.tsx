@@ -18,6 +18,7 @@ import TimelineTab from "./timeline/TimelineTab";
 import TimeTab from "./time/TimeTab";
 import DocsTab from "./docs/DocsTab";
 import WhiteboardTab from "./whiteboard/WhiteboardTab";
+import { projectColor } from "../lib/projectColor";
 
 /** Pestaña de la barra que se puede arrastrar para cambiarla de lugar. */
 function SortableTab({ id, children }: { id: string; children: ReactNode }) {
@@ -130,7 +131,9 @@ export default function ProjectTabs({
   // (La ruta completa del proyecto sale al dejar el ratón sobre su nombre.)
   const bar = (
     <div className="flex shrink-0 items-center gap-3 px-3">
-      <span className="shrink-0 text-sm font-bold text-stone-900 dark:text-stone-100" title={project.path}>
+      <span className="flex shrink-0 items-center gap-2 text-sm font-bold text-stone-900 dark:text-stone-100" title={project.path}>
+        {/* El color del proyecto: el mismo de su franja en la barra lateral y en sus paneles. */}
+        <span className="h-3.5 w-1.5 shrink-0" style={{ background: projectColor(project) }} />
         {project.name}
       </span>
       <div className="flex min-w-0 gap-0.5 overflow-hidden">

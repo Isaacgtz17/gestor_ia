@@ -18,9 +18,11 @@ import {
   mergeDetected,
   moveProject,
   orderedProjects,
+  setProjectColor,
   setProjectHidden,
   watchProject,
 } from "./lib/projects";
+import { colorsByPath } from "./lib/projectColor";
 import { applyTheme } from "./lib/theme";
 import { GLOBAL_VIEWS, moveTab, visibleTabs, type ActiveView } from "./lib/views";
 
@@ -233,6 +235,7 @@ function AppShell() {
         onToggleTheme={toggleTheme}
         onAddFolder={addFolder}
         onSetHidden={setHidden}
+        onSetColor={(path, color) => updateConfig(setProjectColor(config, path, color))}
         autoFold={config.autoFold === true}
         checkUpdates={config.checkUpdates !== false}
       />
@@ -274,6 +277,7 @@ function AppShell() {
           projectPath={activeProject?.path ?? null}
           projectName={activeProject?.name ?? null}
           fill={compact}
+          colors={colorsByPath(config.projects)}
         />
       </main>
 

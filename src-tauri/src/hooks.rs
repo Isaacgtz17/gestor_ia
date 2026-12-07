@@ -202,6 +202,16 @@ fn one_line(text: &str) -> String {
     line.chars().take(160).collect()
 }
 
+/// ¿Es el aviso de inactividad de Claude Code ("Claude is waiting for your input")? Sale solo
+/// tras un rato sin que escribas: no pregunta nada ni pide permiso, así que no cuenta como
+/// "espera". El agente se queda como estaba (terminó, o con su pregunta abierta).
+fn is_idle_notice(value: &Value) -> bool {
+    let text = |key: &str| value.get(key).and_then(Value::as_str).unwrap_or_default();
+    text("hook_event_name") == "Notification"
+        && (text("notification_type") == "idle_prompt"
+            || text("message").trim() == "Claude is waiting for your input")
+}
+
 fn parse_signal(text: &str) -> Option<ClaudeState> {
     let wrapper: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     // El script envuelve el aviso de Claude Code en {"pane", "event"}; también se acepta suelto.
@@ -211,6 +221,9 @@ fn parse_signal(text: &str) -> Option<ClaudeState> {
         .unwrap_or_default()
         .to_string();
     let value = wrapper.get("event").cloned().unwrap_or(wrapper);
+    if is_idle_notice(&value) {
+        return None;
+    }
     let ended = value.get("hook_event_name").and_then(Value::as_str) == Some("SessionEnd");
     let state = match value.get("hook_event_name")?.as_str()? {
         "UserPromptSubmit" => "working",
@@ -411,6 +424,24 @@ mod tests {
         assert_eq!(
             parse_signal(r#"{"hook_event_name":"PostToolUse","session_id":"abc"}"#).unwrap().state,
             "working"
+        );
+        // El aviso de inactividad no es una pregunta: se ignora, con o sin el tipo declarado.
+        assert!(parse_signal(
+            r#"{"hook_event_name":"Notification","session_id":"abc","message":"Claude is waiting for your input","notification_type":"idle_prompt"}"#
+        )
+        .is_none());
+        assert!(parse_signal(
+            r#"{"hook_event_name":"Notification","session_id":"abc","message":"Claude is waiting for your input"}"#
+        )
+        .is_none());
+        // Un permiso sí cuenta como espera.
+        assert_eq!(
+            parse_signal(
+                r#"{"hook_event_name":"Notification","session_id":"abc","message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}"#
+            )
+            .unwrap()
+            .state,
+            "waiting"
         );
         assert!(parse_signal(r#"{"hook_event_name":"OtroEvento"}"#).is_none());
         assert!(parse_signal("no es json").is_none());
