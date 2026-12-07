@@ -116,7 +116,7 @@ npm run tauri build
 
 Genera los instaladores en `src-tauri\target\release\bundle\`:
 
-- `msi\Brakt_<versión>_x64_es-ES.msi` (o `en-US`)
+- `msi\Brakt_<versión>_x64_es-ES.msi`
 - `nsis\Brakt_<versión>_x64-setup.exe`
 
 La primera vez descarga WiX y NSIS automáticamente. El instalador no está firmado, así que Windows

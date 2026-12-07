@@ -144,6 +144,16 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   `brakt.sidebarWidth` en el `localStorage`; doble clic lo restablece). Cada proyecto muestra solo
   `✳` al pasar el ratón; agente aislado, terminal y ocultar van en su menú de clic derecho. Los
   paneles de un proyecto se pliegan con `▾` (`brakt.collapsed`). No volver a llenar la fila de botones.
+  Alt+B la esconde entera (`brakt.sidebarHidden`): queda una tira delgada que sigue avisando; el
+  componente no se desmonta, porque ahí viven los atajos con Alt. Con `config.autoFold` (Ajustes,
+  apagado por defecto) al cambiar de proyecto se pliegan los demás.
+- **Aviso de versión nueva**: `lib/updates.ts` pregunta a la API de GitHub por la última release
+  15 s tras arrancar y cada 24 h, y la barra lateral muestra `↑ x.y.z` (clic abre la página; no
+  descarga ni instala). Se apaga con `config.checkUpdates: false` (Ajustes › Avisos). La versión
+  propia llega por `__APP_VERSION__` (`define` en `vite.config.ts`, de `npm_package_version`).
+  Al publicar: subir la versión en `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock`
+  y `tauri.conf.json`, y etiquetar `vX.Y.Z`; si la etiqueta no tiene esa forma, nadie recibe aviso.
+- **Instalador en español**: `bundle.windows` en `tauri.conf.json` (WiX `es-ES`, NSIS `Spanish`).
 - **Variables heredadas**: `pty.rs` quita `CLAUDE_CODE_*` y `NO_COLOR` del entorno. Si la app se
   lanza desde una sesión de Claude Code, sin eso las sesiones no se guardan y salen sin color.
 - **Editar `terminals.tsx` con la app abierta** rompe la recarga en caliente (pantalla en

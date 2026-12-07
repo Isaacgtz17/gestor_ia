@@ -231,6 +231,40 @@ export default function SettingsView({ config, onChange, onClose }: Props) {
             <span className="block text-xs text-stone-500">Dos tonos cortos. Al marcarlo suena una vez de prueba.</span>
           </span>
         </label>
+        <label className={option}>
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-orange-700"
+            checked={config.checkUpdates !== false}
+            onChange={(e) => onChange({ ...config, checkUpdates: e.target.checked })}
+          />
+          <span>
+            <span className="block text-sm">Avisar si hay versión nueva</span>
+            <span className="block max-w-2xl text-xs text-stone-500">
+              Una vez al día pregunta a GitHub cuál es la última versión; no envía ningún dato tuyo. Solo avisa en
+              la barra lateral: no descarga ni instala nada.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      <section className={panel}>
+        <h2 className={sectionTitle}>Barra lateral</h2>
+        <label className={option}>
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-orange-700"
+            checked={config.autoFold === true}
+            onChange={(e) => onChange({ ...config, autoFold: e.target.checked })}
+          />
+          <span>
+            <span className="block text-sm">Plegar los demás proyectos al cambiar</span>
+            <span className="block max-w-2xl text-xs text-stone-500">
+              Al entrar a un proyecto se ven sus paneles y se pliegan los de los otros (siguen abiertos). Un
+              proyecto plegado sigue avisando si un agente te espera. Alt+B esconde la barra entera.
+            </span>
+          </span>
+        </label>
       </section>
 
       <section className={panel}>

@@ -1,6 +1,6 @@
 [package]
 name = "planner"
-version = "0.1.4"
+version = "0.1.5"
 description = "Planificador de proyectos integrado con Claude Code"
 edition = "2021"
 authors = ["Isaac Gutiérrez"]

@@ -21,6 +21,25 @@ export function loadSidebarWidth(): number {
   }
 }
 
+const HIDDEN_KEY = "brakt.sidebarHidden";
+
+/** ¿La barra quedó escondida (Alt+B) la última vez? */
+export function loadSidebarHidden(): boolean {
+  try {
+    return localStorage.getItem(HIDDEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveSidebarHidden(hidden: boolean) {
+  try {
+    localStorage.setItem(HIDDEN_KEY, hidden ? "1" : "0");
+  } catch {
+    // Sin espacio: dura solo hasta cerrar la app.
+  }
+}
+
 export function saveSidebarWidth(width: number) {
   try {
     localStorage.setItem(WIDTH_KEY, String(clampSidebarWidth(width)));

@@ -7,6 +7,10 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
+  define: {
+    // Versión de la app (la de package.json), para el aviso de versión nueva.
+    __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? ""),
+  },
   server: {
     port: 1420,
     strictPort: true,

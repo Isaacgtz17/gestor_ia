@@ -233,6 +233,8 @@ function AppShell() {
         onToggleTheme={toggleTheme}
         onAddFolder={addFolder}
         onSetHidden={setHidden}
+        autoFold={config.autoFold === true}
+        checkUpdates={config.checkUpdates !== false}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col">

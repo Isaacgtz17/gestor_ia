@@ -14,7 +14,16 @@ import { useRemoteNews } from "../lib/gitRemote";
 import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { loadCollapsed, saveCollapsed, shortTitle } from "../lib/paneTitle";
-import { clampSidebarWidth, loadSidebarWidth, saveSidebarWidth, SIDEBAR_DEFAULT } from "../lib/sidebarWidth";
+import { openInBrowser } from "../lib/git";
+import {
+  clampSidebarWidth,
+  loadSidebarHidden,
+  loadSidebarWidth,
+  saveSidebarHidden,
+  saveSidebarWidth,
+  SIDEBAR_DEFAULT,
+} from "../lib/sidebarWidth";
+import { APP_VERSION, useNewVersion } from "../lib/updates";
 import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
@@ -29,6 +38,10 @@ interface Props {
   onSetHidden: (path: string, hidden: boolean) => void;
   /** Mueve un proyecto al lugar de otro (arrastrar y soltar). */
   onMove: (fromPath: string, toPath: string) => void;
+  /** Al cambiar de proyecto, plegar los paneles de los demás (Ajustes). */
+  autoFold: boolean;
+  /** Preguntar a GitHub una vez al día si hay versión nueva (Ajustes). */
+  checkUpdates: boolean;
 }
 
 const itemBase = "min-w-0 flex-1 truncate px-3 py-1 text-left text-[13px]";
@@ -72,7 +85,18 @@ export default function Sidebar({
   onAddFolder,
   onSetHidden,
   onMove,
+  autoFold,
+  checkUpdates,
 }: Props) {
+  const newVersion = useNewVersion(checkUpdates);
+  /** Barra escondida (Alt+B): queda una tira delgada para volver a abrirla. */
+  const [barHidden, setBarHidden] = useState(loadSidebarHidden);
+  function toggleBar() {
+    setBarHidden((current) => {
+      saveSidebarHidden(!current);
+      return !current;
+    });
+  }
   const [showHidden, setShowHidden] = useState(false);
   /** Proyectos con sus paneles plegados: siguen abiertos, solo no se listan. */
   const [collapsed, setCollapsed] = useState<string[]>(loadCollapsed);
@@ -234,9 +258,22 @@ export default function Sidebar({
   // Atajos con Alt, para no soltar el teclado. Se guardan en una referencia para que el
   // escucha (que se registra una sola vez) use siempre los datos del último dibujado.
   const activePath = active.kind === "project" ? active.path : null;
+  // Plegado solo: al entrar a un proyecto se despliega el suyo y se pliegan los demás.
+  const projectPaths = projects.map((p) => p.path).join("\n");
+  useEffect(() => {
+    if (!autoFold || !activePath) return;
+    const next = projectPaths.split("\n").filter((path) => path && path !== activePath);
+    setCollapsed(next);
+    saveCollapsed(next);
+  }, [autoFold, activePath, projectPaths]);
+
   const shortcuts = useRef<(event: KeyboardEvent) => boolean>(() => false);
   shortcuts.current = (event) => {
     const key = event.key.toLowerCase();
+    if (key === "b") {
+      toggleBar();
+      return true;
+    }
     if (key === "e") {
       goToWaiting();
       return true;
@@ -293,6 +330,28 @@ export default function Sidebar({
     if (to && to !== from) onMove(from, to);
   }
 
+  if (barHidden) {
+    // Tira delgada: un clic (o Alt+B) devuelve la barra. Sigue avisando si un agente te necesita.
+    return (
+      <button
+        title={`Mostrar la barra (Alt+B)${
+          attention.length > 0
+            ? `\nEsperan respuesta: ${waiting.length} · Terminaron: ${attention.length - waiting.length}`
+            : ""
+        }`}
+        className={`flex w-4 shrink-0 flex-col items-center gap-1 border-r border-stone-300 bg-stone-200 pt-2 text-[11px] text-stone-500 hover:bg-stone-300 dark:border-stone-700 dark:bg-stone-900 dark:hover:bg-stone-800`}
+        onClick={toggleBar}
+      >
+        <span>›</span>
+        {waiting.length > 0 ? (
+          <span className="animate-pulse text-amber-500">●</span>
+        ) : (
+          attention.length > 0 && <span className="font-bold text-green-500">✓</span>
+        )}
+      </button>
+    );
+  }
+
   return (
     <aside
       style={{ width }}
@@ -335,7 +394,7 @@ export default function Sidebar({
           </button>
         )}
         <span
-          title={"Buscar en todo: tareas, notas, conversaciones y proyectos\n\nAtajos:\nAlt+1…9  ir a un panel del proyecto\nAlt+N  nuevo agente\nAlt+A  agente aislado (su propia copia)\nAlt+T  nueva terminal\nAlt+E  ir al agente que espera o terminó\nAlt+↑ / ↓  cambiar de proyecto"}
+          title={"Buscar en todo: tareas, notas, conversaciones y proyectos\n\nAtajos:\nAlt+1…9  ir a un panel del proyecto\nAlt+N  nuevo agente\nAlt+A  agente aislado (su propia copia)\nAlt+T  nueva terminal\nAlt+E  ir al agente que espera o terminó\nAlt+↑ / ↓  cambiar de proyecto\nAlt+B  esconder o mostrar esta barra"}
           className="shrink-0 pr-3 pl-1 text-[11px] whitespace-nowrap text-stone-500"
         >
           Ctrl+K
@@ -555,6 +614,16 @@ export default function Sidebar({
             ■
           </button>
         </div>
+      )}
+
+      {newVersion && (
+        <button
+          title={`Hay una versión nueva de Brakt: ${newVersion.version} (tienes la ${APP_VERSION}).\nClic: abrir la página de descarga. Se instala encima sin tocar tus datos.`}
+          className="border-t border-stone-300 px-3 py-1 text-left text-[11px] text-sky-600 hover:bg-stone-300 dark:border-stone-700 dark:text-sky-500 dark:hover:bg-stone-800"
+          onClick={() => openInBrowser(newVersion.url).catch((e) => setNotice(String(e)))}
+        >
+          ↑ {newVersion.version}
+        </button>
       )}
 
       {/* Acciones en una sola fila de iconos; el nombre de cada una sale al dejar el ratón encima. */}
