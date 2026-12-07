@@ -13,6 +13,7 @@ import type { ProjectEntry, Theme } from "../lib/config";
 import { useRemoteNews } from "../lib/gitRemote";
 import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
+import { loadCollapsed, saveCollapsed, shortTitle } from "../lib/paneTitle";
 import { isAgent, useTerminals, type TerminalTab } from "../lib/terminals";
 import { formatClock, stopTimer, useActiveTimer, useElapsedSeconds } from "../lib/time";
 import { GLOBAL_VIEWS, type ActiveView } from "../lib/views";
@@ -72,6 +73,15 @@ export default function Sidebar({
   onMove,
 }: Props) {
   const [showHidden, setShowHidden] = useState(false);
+  /** Proyectos con sus paneles plegados: siguen abiertos, solo no se listan. */
+  const [collapsed, setCollapsed] = useState<string[]>(loadCollapsed);
+  function toggleCollapsed(path: string) {
+    setCollapsed((current) => {
+      const next = current.includes(path) ? current.filter((p) => p !== path) : [...current, path];
+      saveCollapsed(next);
+      return next;
+    });
+  }
   /** Aviso corto bajo la lista (p. ej. un proyecto sin git no admite agentes aislados). */
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -312,6 +322,10 @@ export default function Sidebar({
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           {listed.map((project) => {
             const isActive = active.kind === "project" && active.path === project.path;
+            const panes = panesOf(project.path);
+            const folded = collapsed.includes(project.path);
+            const waitingHere = panes.filter((t) => isAgent(t) && infoOf(t)?.state === "waiting").length;
+            const doneHere = panes.some((t) => isAgent(t) && isUnseenDone(t));
             return (
               <SortableProject key={project.path} id={project.path}>
               <div
@@ -333,6 +347,28 @@ export default function Sidebar({
                     </span>
                   )}
                 </button>
+                {panes.length > 0 && (
+                  <button
+                    title={
+                      folded
+                        ? `Mostrar sus ${panes.length} paneles${waitingHere > 0 ? ` (${waitingHere} esperan)` : ""}`
+                        : "Plegar sus paneles (siguen abiertos)"
+                    }
+                    className={`shrink-0 px-1.5 text-[11px] whitespace-nowrap ${
+                      isActive ? "bg-orange-700 text-white hover:bg-orange-600" : `text-stone-500 ${itemIdle}`
+                    }`}
+                    onClick={() => toggleCollapsed(project.path)}
+                  >
+                    {/* Plegado, el proyecto sigue avisando si un agente te necesita. */}
+                    {folded && waitingHere > 0 && (
+                      <span className={`animate-pulse ${isActive ? "" : "text-amber-500"}`}>● </span>
+                    )}
+                    {folded && waitingHere === 0 && doneHere && (
+                      <span className={`font-bold ${isActive ? "" : "text-green-500"}`}>✓ </span>
+                    )}
+                    {folded ? `▸ ${panes.length}` : "▾"}
+                  </button>
+                )}
                 <button
                   title={project.hidden ? "Mostrar proyecto" : "Ocultar proyecto"}
                   className="hidden w-7 shrink-0 text-stone-500 hover:bg-stone-300 hover:text-stone-900 group-hover:block dark:hover:bg-stone-800 dark:hover:text-stone-100"
@@ -362,7 +398,7 @@ export default function Sidebar({
                   ✳
                 </button>
               </div>
-              {panesOf(project.path).map((agent, index) => {
+              {!folded && panes.map((agent, index) => {
                 const isCurrent = isActive && maximized && agent.id === activeId;
                 const info = isAgent(agent) ? infoOf(agent) : undefined;
                 return (
@@ -400,7 +436,7 @@ export default function Sidebar({
                             </span>
                           )}
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{agent.title}</span>
+                        <span className="min-w-0 flex-1 truncate">{shortTitle(agent.title, project.name)}</span>
                         {/* Número para ir con Alt+N, solo en el proyecto que se está viendo. */}
                         {isActive && index < 9 && <span className="text-[10px] text-stone-500">{index + 1}</span>}
                         {/* Solo cuando te necesita se muestra qué pide; lo demás va en la ayuda. */}

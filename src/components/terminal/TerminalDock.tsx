@@ -9,6 +9,7 @@ import { docTitle, type DocFolder } from "../../lib/docs";
 import { useClaudeStates } from "../../lib/extras";
 import { formatTokens, isCostlyModel, modelLabel, spentTokens, tokensDetail, useSessionTokens } from "../../lib/tokens";
 import { computeLayout, type DividerRect, type SplitDirection } from "../../lib/layout";
+import { shortTitle } from "../../lib/paneTitle";
 import {
   isAgent,
   sendToTerminal,
@@ -52,6 +53,11 @@ function folderName(path: string | null): string | null {
 /** Nombre del proyecto de un panel que está de visita en el escritorio de otro; si no, nada. */
 function guestLabel(pane: TerminalTab): string {
   return pane.projectPath && pane.projectPath !== pane.desk ? ` ⟵ ${folderName(pane.projectPath)}` : "";
+}
+
+/** Nombre del panel sin repetir el del proyecto, para que quepa en el encabezado. */
+function paneName(pane: TerminalTab): string {
+  return shortTitle(pane.title, folderName(pane.projectPath));
 }
 
 /** Símbolo que identifica el tipo de panel en pestañas y encabezados. */
@@ -361,12 +367,13 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
               }`}
             >
               <button
-                title={t.projectPath ?? undefined}
+                title={t.projectPath ? `${t.title}
+${t.projectPath}` : t.title}
                 className="max-w-56 truncate py-1 pr-1 pl-3 text-xs hover:text-stone-100"
                 onClick={() => setActiveId(t.id)}
               >
                 {paneIcon(t)}
-                {t.title}
+                {paneName(t)}
                 {guestLabel(t)}
               </button>
               {usageBadge(t)}
@@ -477,9 +484,9 @@ export default function TerminalDock({ projectPath, projectName, fill }: Props) 
                     t.id === activeId ? "text-orange-400" : "text-stone-600"
                   }`}
                 >
-                  <span className="min-w-0 flex-1 truncate px-2 py-0.5">
+                  <span title={t.title} className="min-w-0 flex-1 truncate px-2 py-0.5">
                     {paneIcon(t)}
-                    {t.title}
+                    {paneName(t)}
                     {guestLabel(t)}
                   </span>
                   {usageBadge(t)}
