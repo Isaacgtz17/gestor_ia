@@ -14,7 +14,7 @@ import { useRemoteNews } from "../lib/gitRemote";
 import { emptyMeta, isolatedAgentOptions, listConversations, saveConversation } from "../lib/claude";
 import { openCapture, useAgentInfo, type AgentInfo } from "../lib/extras";
 import { loadCollapsed, saveCollapsed, shortTitle } from "../lib/paneTitle";
-import { PROJECT_COLORS, projectColor } from "../lib/projectColor";
+import { colorChoices, projectColor } from "../lib/projectColor";
 import { openInBrowser } from "../lib/git";
 import {
   clampSidebarWidth,
@@ -600,7 +600,7 @@ export default function Sidebar({
           className="fixed z-30 w-56 border border-stone-400 bg-stone-100 py-1 text-xs shadow-lg dark:border-stone-600 dark:bg-stone-900"
           style={{
             left: Math.max(4, Math.min(menu.x, window.innerWidth - 228)),
-            top: Math.max(4, Math.min(menu.y, window.innerHeight - 170)),
+            top: Math.max(4, Math.min(menu.y, window.innerHeight - 195)),
           }}
           // Que el clic dentro del menú no lo cierre antes de ejecutar la opción.
           onPointerDown={(e) => e.stopPropagation()}
@@ -635,10 +635,10 @@ export default function Sidebar({
             </button>
           ))}
           <div
-            title="Color para reconocer este proyecto: su franja aquí y en sus paneles"
-            className="mt-1 flex items-center gap-1.5 border-t border-stone-300 px-3 pt-2 pb-1 dark:border-stone-700"
+            title="Color para reconocer este proyecto: su franja aquí y en sus paneles. Solo salen los que no usa otro proyecto."
+            className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-stone-300 px-3 pt-2 pb-1 dark:border-stone-700"
           >
-            {PROJECT_COLORS.map((color) => (
+            {colorChoices(projects, menu.project.path).map((color) => (
               <button
                 key={color}
                 className={`h-4 w-4 shrink-0 ${

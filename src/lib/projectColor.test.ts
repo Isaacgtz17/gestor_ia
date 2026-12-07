@@ -1,75 +1,78 @@
 import { describe, expect, it } from "vitest";
-import type { AppConfig } from "./config";
-import { assignColors, autoColor, colorsByPath, PROJECT_COLORS, projectColor } from "./projectColor";
+import type { AppConfig, ProjectEntry } from "./config";
+import { assignColors, autoColor, colorAt, colorChoices, colorsByPath, PROJECT_COLORS, projectColor } from "./projectColor";
 
-describe("autoColor", () => {
-  it("da siempre el mismo color de la paleta para la misma ruta", () => {
-    const color = autoColor("C:\\Users\\yo\\app");
-    expect(PROJECT_COLORS).toContain(color);
-    expect(autoColor("C:\\Users\\yo\\app")).toBe(color);
-    // En Windows la ruta es la misma con otras mayúsculas.
-    expect(autoColor("c:\\users\\YO\\App")).toBe(color);
+const entry = (name: string, color?: string): ProjectEntry => ({
+  path: `C:\\p\\${name}`,
+  name,
+  source: "manual",
+  hidden: false,
+  ...(color ? { color } : {}),
+});
+const config = (projects: ProjectEntry[]) => ({ projects }) as unknown as AppConfig;
+
+describe("colorAt", () => {
+  it("empieza por la paleta y sigue con colores generados válidos", () => {
+    expect(colorAt(0)).toBe(PROJECT_COLORS[0]);
+    expect(colorAt(PROJECT_COLORS.length)).toMatch(/^#[0-9a-f]{6}$/);
   });
 
-  it("reparte rutas distintas entre varios colores", () => {
-    const used = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((n) => autoColor(`C:\\p\\${n}`)));
-    expect(used.size).toBeGreaterThan(3);
+  it("no repite ninguno en los primeros 60", () => {
+    const colors = Array.from({ length: 60 }, (_, i) => colorAt(i));
+    expect(new Set(colors).size).toBe(60);
   });
 });
 
 describe("projectColor", () => {
-  it("respeta el color elegido si es de la paleta", () => {
-    expect(projectColor({ path: "C:\\p\\a", color: PROJECT_COLORS[3] })).toBe(PROJECT_COLORS[3]);
+  it("usa el color guardado", () => {
+    expect(projectColor(entry("a", "#123abc"))).toBe("#123abc");
   });
 
-  it("ignora un color que no es de la paleta", () => {
+  it("ignora un valor que no es un color y da uno de reserva estable", () => {
     expect(projectColor({ path: "C:\\p\\a", color: "url(x)" })).toBe(autoColor("C:\\p\\a"));
-    expect(projectColor({ path: "C:\\p\\a", color: 7 })).toBe(autoColor("C:\\p\\a"));
+    expect(projectColor({ path: "C:\\p\\a", color: 7 })).toBe(autoColor("c:\\P\\A"));
+  });
+});
+
+describe("assignColors", () => {
+  it("nunca repite, aunque haya muchos más proyectos que colores en la paleta", () => {
+    const many = Array.from({ length: 40 }, (_, i) => entry(`p${i}`));
+    const colors = assignColors(config(many))!.projects.map((p) => p.color);
+    expect(new Set(colors).size).toBe(40);
+  });
+
+  it("respeta los que ya tienen color propio y da a los demás los primeros libres", () => {
+    const result = assignColors(config([entry("a"), entry("b", PROJECT_COLORS[0]), entry("c")]));
+    expect(result!.projects.map((p) => p.color)).toEqual([PROJECT_COLORS[1], PROJECT_COLORS[0], PROJECT_COLORS[2]]);
+  });
+
+  it("si dos comparten color, el primero lo conserva y el otro recibe uno nuevo", () => {
+    const result = assignColors(config([entry("a", PROJECT_COLORS[3]), entry("b", PROJECT_COLORS[3])]));
+    expect(result!.projects.map((p) => p.color)).toEqual([PROJECT_COLORS[3], PROJECT_COLORS[0]]);
+  });
+
+  it("no cambia nada si todos tienen un color distinto", () => {
+    expect(assignColors(config([entry("a", PROJECT_COLORS[2]), entry("b", "#123abc")]))).toBeNull();
+  });
+});
+
+describe("colorChoices", () => {
+  it("ofrece el color propio y solo los que no usa otro proyecto", () => {
+    const projects = [entry("a", PROJECT_COLORS[0]), entry("b", PROJECT_COLORS[1])];
+    const choices = colorChoices(projects, projects[0].path, 5);
+    expect(choices).toContain(PROJECT_COLORS[0]);
+    expect(choices).not.toContain(PROJECT_COLORS[1]);
+    expect(choices).toHaveLength(5);
+  });
+
+  it("incluye el color propio aunque esté lejos en la lista", () => {
+    const projects = [entry("a", colorAt(30))];
+    expect(colorChoices(projects, projects[0].path, 4)).toEqual([colorAt(30), colorAt(0), colorAt(1), colorAt(2)]);
   });
 });
 
 describe("colorsByPath", () => {
   it("arma el mapa por ruta", () => {
-    const projects = [{ path: "C:\\p\\a", name: "a", source: "manual" as const, hidden: false }];
-    expect(colorsByPath(projects)).toEqual({ "C:\\p\\a": autoColor("C:\\p\\a") });
-  });
-});
-
-describe("assignColors", () => {
-  const entry = (name: string, color?: string) => ({
-    path: `C:\\p\\${name}`,
-    name,
-    source: "manual" as const,
-    hidden: false,
-    ...(color ? { color } : {}),
-  });
-  const config = (projects: ReturnType<typeof entry>[]) => ({ projects }) as unknown as AppConfig;
-
-  it("no repite color mientras alcance la paleta", () => {
-    const names = PROJECT_COLORS.map((_, i) => `p${i}`);
-    const result = assignColors(config(names.map((n) => entry(n))));
-    const colors = result!.projects.map((p) => p.color);
-    expect(new Set(colors).size).toBe(PROJECT_COLORS.length);
-  });
-
-  it("respeta los ya elegidos y reparte los que quedan libres", () => {
-    const result = assignColors(config([entry("a", PROJECT_COLORS[0]), entry("b"), entry("c")]));
-    expect(result!.projects.map((p) => p.color)).toEqual([PROJECT_COLORS[0], PROJECT_COLORS[1], PROJECT_COLORS[2]]);
-  });
-
-  it("reemplaza un color que ya no está en la paleta", () => {
-    const result = assignColors(config([entry("a", "#38bdf8")]));
-    expect(result!.projects[0].color).toBe(PROJECT_COLORS[0]);
-  });
-
-  it("no cambia nada si todos tienen color", () => {
-    expect(assignColors(config([entry("a", PROJECT_COLORS[2])]))).toBeNull();
-  });
-
-  it("con más proyectos que colores, reparte parejo", () => {
-    const many = Array.from({ length: PROJECT_COLORS.length * 2 }, (_, i) => entry(`p${i}`));
-    const counts = new Map<string, number>();
-    for (const p of assignColors(config(many))!.projects) counts.set(p.color!, (counts.get(p.color!) ?? 0) + 1);
-    expect([...counts.values()].every((n) => n === 2)).toBe(true);
+    expect(colorsByPath([entry("a", "#123abc")])).toEqual({ "C:\\p\\a": "#123abc" });
   });
 });
