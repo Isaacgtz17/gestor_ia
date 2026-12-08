@@ -148,7 +148,8 @@ proyecto y los hitos cercanos), `ReportsView` (con selector de proyecto) y `Sett
   componente no se desmonta, porque ahí viven los atajos con Alt. Con `config.autoFold` (Ajustes,
   apagado por defecto) al cambiar de proyecto se pliegan los demás.
   Cada panel listado tiene `×` al pasar el ratón; una terminal o un agente que trabaja piden un
-  segundo clic ("¿cerrar?").
+  segundo clic ("¿cerrar?"). El menú del proyecto tiene "■ Cerrar paneles": cierra todo lo abierto
+  de ese proyecto, también con segundo clic.
 - **Color por proyecto** (`lib/projectColor.ts`): nunca se repite. `colorAt(n)` es una lista sin
   fin: 8 colores elegidos a mano (sin naranja) y después tonos generados. `assignColors` (efecto
   en `App.tsx`) da a cada proyecto sin color, o con uno repetido, el primero libre y lo guarda

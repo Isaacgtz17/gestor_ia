@@ -118,7 +118,10 @@ export default function Sidebar({
   const resizing = useRef(false);
   /** Menú de clic derecho de un proyecto (las acciones que antes eran botones). */
   const [menu, setMenu] = useState<{ x: number; y: number; project: ProjectEntry } | null>(null);
+  /** "Cerrar paneles" del menú pide un segundo clic: se pierde lo que esté corriendo. */
+  const [closingAll, setClosingAll] = useState(false);
   useEffect(() => {
+    setClosingAll(false);
     if (!menu) return;
     const close = () => setMenu(null);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
@@ -600,7 +603,7 @@ export default function Sidebar({
           className="fixed z-30 w-56 border border-stone-400 bg-stone-100 py-1 text-xs shadow-lg dark:border-stone-600 dark:bg-stone-900"
           style={{
             left: Math.max(4, Math.min(menu.x, window.innerWidth - 228)),
-            top: Math.max(4, Math.min(menu.y, window.innerHeight - 195)),
+            top: Math.max(4, Math.min(menu.y, window.innerHeight - 220)),
           }}
           // Que el clic dentro del menú no lo cierre antes de ejecutar la opción.
           onPointerDown={(e) => e.stopPropagation()}
@@ -634,6 +637,30 @@ export default function Sidebar({
               <span className="text-[10px] text-stone-500">{keys}</span>
             </button>
           ))}
+          {(() => {
+            const panes = panesOf(menu.project.path);
+            if (panes.length === 0) return null;
+            return (
+              <button
+                title="Cierra todos los agentes, terminales y notas abiertas de este proyecto. Las sesiones de Claude se pueden reanudar desde Sesiones; lo que corra en una terminal se pierde."
+                className={`flex w-full justify-between px-3 py-1 text-left ${
+                  closingAll ? "text-red-500" : ""
+                } ${itemIdle}`}
+                onClick={(e) => {
+                  if (!closingAll) {
+                    // Primer clic: solo pregunta, sin cerrar el menú.
+                    e.stopPropagation();
+                    setClosingAll(true);
+                    return;
+                  }
+                  panes.forEach((pane) => closeTerminal(pane.id));
+                }}
+              >
+                <span>{closingAll ? `¿cerrar ${panes.length}?` : "■ Cerrar paneles"}</span>
+                <span className="text-[10px] text-stone-500">{closingAll ? "" : panes.length}</span>
+              </button>
+            );
+          })()}
           <div
             title="Color para reconocer este proyecto: su franja aquí y en sus paneles. Solo salen los que no usa otro proyecto."
             className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-stone-300 px-3 pt-2 pb-1 dark:border-stone-700"
